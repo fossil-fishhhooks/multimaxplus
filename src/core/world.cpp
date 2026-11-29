@@ -59,6 +59,10 @@ TimeSolver& World::timesolver() const {
   return *timesolver_;
 }
 
+void World::invalidateDemagHistory() const {
+  timesolver_->invalidateDemagHistory();
+}
+
 void World::checkPbcRepetitions(const int3 pbcRepetitions) const {
   if ((pbcRepetitions.x < 0) || (pbcRepetitions.y < 0) || (pbcRepetitions.z < 0))
     throw std::invalid_argument("Number of pbcRepetitions should not be negative.");

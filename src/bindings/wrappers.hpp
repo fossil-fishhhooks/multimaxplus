@@ -9,6 +9,15 @@
 
 namespace py = pybind11;
 
+// Writes to physics flags start a new demag history on the next advance.
+template<class MagnetType>
+auto setMagnetFlag(bool MagnetType::*member) {
+  return [member](MagnetType& magnet, bool value) {
+    if (magnet.*member != value) magnet.world()->invalidateDemagHistory();
+    magnet.*member = value;
+  };
+}
+
 class Field;
 
 void setArrayInField(Field&, py::array_t<real>);

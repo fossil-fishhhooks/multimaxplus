@@ -7,8 +7,15 @@ cross-magnet fields. Anisotropy, DMI, and spatial/time-dependent bias use the
 existing general field assembly: only self-demag is predicted, while the other
 fields are evaluated normally at each RK stage. The simple fused path remains
 available when those extra terms are absent.
-History is cleared between `steps(n)` / `run(duration)` calls; callbacks and
-adaptive timestepping use exact demag. This change does not add adaptive dt.
+Configure a single solver with
+`solver.configure_demag_extrapolation(True, atol=1e-6, rtol=1e-4)`.
+Pass `False` to disable it. Read `solver.demag_extrapolation` for the settings
+on this rank. Explicit configuration overrides the environment.
+Compatible consecutive `steps(n)` and `run(duration)` calls reuse history,
+including across read-only snapshots. Edits to magnetization, material parameters,
+the demag operator or timestep restart warmup. After changing external data
+captured by a Python field function, call `solver.invalidate_demag_history()`.
+Callbacks registered after each step and adaptive timestepping use exact demag. This change does not add adaptive dt.
 
 Six exact step-boundary samples prime a degree-five residual predictor. The
 self-cell term is evaluated from the current magnetization at every stage.
@@ -69,8 +76,9 @@ Run `python benchmarks/benchmark_extrapolation.py --output OUTPUT_DIRECTORY`
 directly, not through MPI. It launches exact one-GPU, exact two-GPU, unchecked
 extrapolation two-GPU, and checked extrapolation two-GPU jobs. `--case`,
 `--cellsize-nm`, `--atol`, and `--rtol` select the same model and tolerances.
-An untimed profile probe verifies activation/checking. Profiling is disabled
-for timed batches; every batch includes predictor startup. CUDA completion and
-the single-host span across ranks are included. Setup and state downloads are
-excluded. Timed calls do not profile retry counts (that would perturb timing);
-run an accuracy/profile job with the same configuration to inspect those.
+The untimed probe verifies activation using `solver.demag_stats`, a per-rank
+snapshot of cumulative exact self-field evaluations, predictions, endpoint checks
+and retries during solver steps. Checks include one prediction and one exact
+evaluation. Take the difference of two snapshots to measure an interval.
+Timed batches continue from warmup with profiling off. The CSV records counter
+deltas, and timings include CUDA completion and the single-host span across ranks.

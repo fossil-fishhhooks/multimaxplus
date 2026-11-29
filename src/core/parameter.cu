@@ -22,6 +22,7 @@ Parameter::~Parameter() {
 }
 
 void Parameter::set(real value) {
+  system_->world()->invalidateDemagHistory();
   uniformValue_ = value;
   if (staticField_) {
     delete staticField_;
@@ -30,6 +31,7 @@ void Parameter::set(real value) {
 }
 
 void Parameter::set(const Field& values) {
+  system_->world()->invalidateDemagHistory();
   if (isUniformField(values)) {
     real* value = values.device_ptr(0);
     checkCudaError(
@@ -44,6 +46,7 @@ void Parameter::set(const Field& values) {
 }
 
 void Parameter::setInRegion(const unsigned int region_idx, real value) {
+  system_->world()->invalidateDemagHistory();
   if (isUniform()) {
     if (value == uniformValue_)
       return;
@@ -123,6 +126,7 @@ VectorParameter::~VectorParameter() {
 }
 
 void VectorParameter::set(real3 value) {
+  system_->world()->invalidateDemagHistory();
   uniformValue_ = value;
   if (staticField_) {
     delete staticField_;
@@ -131,6 +135,7 @@ void VectorParameter::set(real3 value) {
 }
 
 void VectorParameter::set(const Field& values) {
+  system_->world()->invalidateDemagHistory();
   if (isUniformField(values)) {
     real* valueX = values.device_ptr(0);
     real* valueY = values.device_ptr(1);
@@ -152,6 +157,7 @@ void VectorParameter::set(const Field& values) {
 }
 
 void VectorParameter::setInRegion(const unsigned int region_idx, real3 value) {
+  system_->world()->invalidateDemagHistory();
   if (isUniform()) {
     if (value == uniformValue_)
       return;

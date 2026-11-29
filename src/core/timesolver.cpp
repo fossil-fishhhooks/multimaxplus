@@ -1,6 +1,8 @@
 #include "timesolver.hpp"
 
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <stdexcept>
 
@@ -14,7 +16,45 @@ std::unique_ptr<TimeSolver> TimeSolver::Factory::create() {
   return std::unique_ptr<TimeSolver>(new TimeSolver());
 }
 
+namespace {
+// Invalid settings are rejected collectively before any rank starts stepping.
+double tolerance(const char* name, double fallback) {
+  const char* value = std::getenv(name);
+  if (!value) return fallback;
+  char* end;
+  const double result = std::strtod(value, &end);
+  return end != value && *end == '\0' && std::isfinite(result) && result >= 0
+      ? result : -1;
+}
+
+}  // namespace
+
+void TimeSolver::readDemagEnvironment() {
+  if (explicitDemagSettings_) return;
+  const char* enabled = std::getenv("MUMAXPLUS_EXTRAPOLATE_DEMAG");
+  const char* checked = std::getenv("MUMAXPLUS_DEMAG_CHECK");
+  updateDemagSettings({enabled && std::strcmp(enabled, "1") == 0,
+                       !(checked && std::strcmp(checked, "0") == 0),
+                       tolerance("MUMAXPLUS_DEMAG_ATOL", 1e-6),
+                       tolerance("MUMAXPLUS_DEMAG_RTOL", 1e-4)});
+}
+
+void TimeSolver::configureDemag(bool enabled, bool checked, double atol, double rtol) {
+  if (!std::isfinite(atol) || !std::isfinite(rtol) || atol < 0 || rtol < 0)
+    throw std::invalid_argument("Demag tolerances must be finite and nonnegative");
+  updateDemagSettings({enabled, checked, atol, rtol});
+  explicitDemagSettings_ = true;
+}
+
+void TimeSolver::updateDemagSettings(DemagSettings settings) {
+  if (settings.enabled != demagSettings_.enabled || settings.checked != demagSettings_.checked ||
+      settings.atol != demagSettings_.atol || settings.rtol != demagSettings_.rtol)
+    invalidateDemagHistory();
+  demagSettings_ = settings;
+}
+
 TimeSolver::TimeSolver() {
+  readDemagEnvironment();
   setRungeKuttaMethod(RKmethod::FEHLBERG);
 }
 
@@ -78,6 +118,7 @@ real TimeSolver::sensibleTimeStep() const {
 }
 
 void TimeSolver::setEquations(std::vector<DynamicEquation> eqs) {
+  invalidateDemagHistory();
   eqs_ = eqs;
   if (!fixedTimeStep_)
     timestep_ = sensibleTimeStep();
@@ -111,18 +152,26 @@ void TimeSolver::step() {
     throw std::runtime_error(
         "Timesolver can not make a step because the timestep is smaller than "
         "or equal to zero.");
-  stepper_->step();
+  const bool previous = inStep_;
+  inStep_ = true;
+  try {
+    stepper_->step();
+  } catch (...) {
+    invalidateDemagHistory();
+    inStep_ = previous;
+    throw;
+  }
+  inStep_ = previous;
   postStep();
 }
 
 class TimeSolver::AdvanceScope {
  public:
   explicit AdvanceScope(TimeSolver& solver) : solver_(solver), previous_(solver.advancing_) {
-    solver_.stepper_->resetDemagHistory();
+    solver_.readDemagEnvironment();
     solver_.advancing_ = true;
   }
   ~AdvanceScope() {
-    solver_.stepper_->resetDemagHistory();
     solver_.advancing_ = previous_;
   }
  private:

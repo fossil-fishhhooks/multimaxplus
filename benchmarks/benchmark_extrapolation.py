@@ -1,7 +1,7 @@
 """Time exact/extrapolated Fehlberg on one host, launching MPI jobs itself.
 
 Run directly with Python, NOT mpirun. Each timed batch is one continuous
-steps(n), including the five-step predictor startup. A separate untimed probe
+steps(n), carrying history across batches. A separate untimed probe
 checks activation. Profiling is OFF during timings; CUDA completion is awaited.
 """
 
@@ -16,7 +16,7 @@ import sys
 import time
 
 from benchmark_suite import Driver, label, shape_arg, write_json
-from demag_extrapolation import CASES, advance, make_case
+from demag_extrapolation import CASES, make_case
 
 
 MODES = {"normal": (1, False), "exact2": (2, False), "unchecked2": (2, True), "extrapolated2": (2, True)}
@@ -36,38 +36,38 @@ def worker(args):
     rank = int(os.environ.get("OMPI_COMM_WORLD_RANK", "0"))
     if int(os.environ.get("OMPI_COMM_WORLD_SIZE", "1")) != ranks:
         raise RuntimeError("Wrong MPI rank count")
-    os.environ["MUMAXPLUS_EXTRAPOLATE_DEMAG"] = str(int(enabled))
-    # Explicit settings prevent inherited shell flags changing the comparison.
     os.environ["MUMAXPLUS_PRUNE_DEMAG"] = "1"
     os.environ["MUMAXPLUS_LOCAL_RK"] = "1"
-    os.environ["MUMAXPLUS_DEMAG_CHECK"] = "0" if args.worker == "unchecked2" else "1"
-    os.environ["MUMAXPLUS_DEMAG_ATOL"] = str(args.atol)
-    os.environ["MUMAXPLUS_DEMAG_RTOL"] = str(args.rtol)
-    os.environ["MUMAXPLUS_PROFILE_STEPS"] = "1"
+    os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
     world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm)
+    solver.configure_demag_extrapolation(enabled, checked=args.worker != "unchecked2",
+                                         atol=args.atol, rtol=args.rtol)
     solver.timestep = args.dt_ps * 1e-12
     driver = Driver()
-    stats = advance(solver, 6, details=True)
+    solver.steps(6)
+    stats = solver.demag_stats
     exact, predicted = stats["exact"], stats["predicted"]
     expected = 36 + 6 * stats["retries"] + 2 * stats["checks"]
     if (enabled and (predicted == 0 or exact + predicted != expected or
-                     (args.worker == "extrapolated2" and stats["checks"] == 0))) or (not enabled and predicted):
+                     (args.worker == "extrapolated2" and stats["checks"] == 0))) or (not enabled and (predicted or exact != 36)):
         raise RuntimeError(f"Activation mismatch: exact/predicted={exact}/{predicted}")
-    os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
     solver.steps(args.warmup)
     driver.sync()
     intervals = []
+    counts = []
     for _ in range(args.batches):
+        before = solver.demag_stats
         start = time.perf_counter_ns()
         solver.steps(args.steps)
         driver.sync()
         intervals.append((start, time.perf_counter_ns()))
+        counts.append({k: v - before[k] for k, v in solver.demag_stats.items()})
     mean = np.asarray(magnet.magnetization.average(), dtype=float)
     if not np.isfinite(mean).all():
         raise RuntimeError("Nonfinite final magnetization")
     write_json(args.output / f"rank-{rank}.json", dict(
         rank=rank, mode=args.worker, backend=str(_cpp.__file__),
-        intervals=intervals, mean_m=mean.tolist(), final_time_s=solver.time,
+        counts=counts, intervals=intervals, mean_m=mean.tolist(), final_time_s=solver.time,
         probe_exact=exact, probe_predicted=predicted, probe_checks=stats["checks"], probe_retries=stats["retries"],
     ))
 
@@ -118,7 +118,7 @@ def main():
     write_json(args.output / "settings.json", dict(
         dt_ps=args.dt_ps, atol=args.atol, rtol=args.rtol, case=args.case, cellsize_nm=args.cellsize_nm, steps=args.steps, warmup=args.warmup, batches=args.batches,
         sizes=args.sizes, build_dir=str(args.build_dir),
-        timing="single-host rank span; includes predictor startup in every batch",
+        timing="single-host rank span; steady state after probe and warmup",
     ))
     rows = []
     for grid in args.sizes:
@@ -144,11 +144,13 @@ def main():
             if result.returncode:
                 raise RuntimeError(f"Worker failed; see {job / 'run.log'}")
             records = [json.loads((job / f"rank-{r}.json").read_text()) for r in range(ranks)]
+            if any(r["counts"] != records[0]["counts"] for r in records):
+                raise RuntimeError(f"Rank counters differ in {job}")
             intervals = batch_times(records, args.steps)
             median = medians[mode] = statistics.median(intervals)
             for batch, ms in enumerate(intervals, 1):
                 rows.append(dict(grid=label(grid), mode=mode, batch=batch,
-                                 ms_per_step=ms, median_ms=median))
+                                 ms_per_step=ms, median_ms=median, **records[0]["counts"][batch - 1]))
             with (args.output / "timings.csv").open("w", newline="") as output:
                 writer = csv.DictWriter(output, fieldnames=list(rows[0]))
                 writer.writeheader()

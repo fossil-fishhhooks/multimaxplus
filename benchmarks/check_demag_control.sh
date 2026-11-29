@@ -8,7 +8,7 @@ mkdir -p "$output"
 # Zero tolerances force a rejected prediction, rollback, and same-dt exact retry.
 mpirun --allow-run-as-root --bind-to none -n 2 \
   python benchmarks/demag_extrapolation.py --multigpu --build-dir "$build" \
-  --grid 8 6 4 --times-ps 2 --atol 0 --rtol 0 --expect-retry \
+  --grid 8 6 4 --times-ps 2 --atol 0 --rtol 0 --expect-retry --lifecycle \
   --output "$output/forced-retry"
 # Single-GPU check path and thin/uneven ownership layouts.
 python benchmarks/demag_extrapolation.py --build-dir "$build" \

@@ -16,6 +16,7 @@ class DynamicParameter {
   DynamicParameter(const DynamicParameter&&) noexcept;
   DynamicParameter& operator=(const DynamicParameter&&) noexcept;
 
+  virtual std::shared_ptr<const System> system() const = 0;
   virtual ~DynamicParameter() = default;
   /** Add time-dependent function that is the same for every grid cell.
    * The input parameter value will be copied.
@@ -27,6 +28,7 @@ class DynamicParameter {
    * @param term time-dependent function.
    */
   void addTimeDependentTerm(const std::function<T(real)>& term) {
+    system()->world()->invalidateDemagHistory();
     time_dep_terms.emplace_back(std::function<T(real)>(term), Field());
   }
   /** Add time-dependent function that is the same for every grid cell.
@@ -41,10 +43,14 @@ class DynamicParameter {
    *             depend on cell coordinates. The input value will be copied.
    */
   void addTimeDependentTerm(const std::function<T(real)>& term, const Field& mask) {
+    system()->world()->invalidateDemagHistory();
     time_dep_terms.emplace_back(std::function<T(real)>(term), Field(mask));
   }
   /** Remove all time-dependet terms and their masks. */
-  void removeAllTimeDependentTerms() { time_dep_terms.clear(); }
+  void removeAllTimeDependentTerms() {
+    if (isDynamic()) system()->world()->invalidateDemagHistory();
+    time_dep_terms.clear();
+  }
   /** Return true if parameter has non-zero time dependent terms. */
   bool isDynamic() const noexcept { return !time_dep_terms.empty(); }
   /** Return true if dynamic parameter values are independent of the cell

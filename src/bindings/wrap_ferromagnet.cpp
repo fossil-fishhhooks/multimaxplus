@@ -32,13 +32,18 @@ void wrap_ferromagnet(py::module& m) {
       .def_property_readonly("magnetization", &Ferromagnet::magnetization)
 
       .def_property_readonly("is_sublattice", &Ferromagnet::isSublattice)
-      .def_readwrite("enable_demag", &Ferromagnet::enableDemag)
-      .def_readwrite("enable_openbc", &Ferromagnet::enableOpenBC)
-      .def_readwrite("enable_zhang_li_torque", &Ferromagnet::enableZhangLiTorque)
-      .def_readwrite("enable_slonczewski_torque", &Ferromagnet::enableSlonczewskiTorque)
+      .def_property("enable_demag", [](const Ferromagnet& m) { return m.enableDemag; },
+                    setMagnetFlag(&Ferromagnet::enableDemag))
+      .def_property("enable_openbc", [](const Ferromagnet& m) { return m.enableOpenBC; },
+                    setMagnetFlag(&Ferromagnet::enableOpenBC))
+      .def_property("enable_zhang_li_torque", [](const Ferromagnet& m) { return m.enableZhangLiTorque; },
+                    setMagnetFlag(&Ferromagnet::enableZhangLiTorque))
+      .def_property("enable_slonczewski_torque", [](const Ferromagnet& m) { return m.enableSlonczewskiTorque; },
+                    setMagnetFlag(&Ferromagnet::enableSlonczewskiTorque))
       .def_readwrite("bias_magnetic_field", &Ferromagnet::biasMagneticField,
                      "uniform external magnetic field")
-      .def_readwrite("fixed_layer_on_top", &Ferromagnet::fixedLayerOnTop)
+      .def_property("fixed_layer_on_top", [](const Ferromagnet& m) { return m.fixedLayerOnTop; },
+                    setMagnetFlag(&Ferromagnet::fixedLayerOnTop))
 
       .def_readonly("msat", &Ferromagnet::msat)
       .def_readonly("alpha", &Ferromagnet::alpha)

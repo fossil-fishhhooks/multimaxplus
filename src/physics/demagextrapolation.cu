@@ -7,6 +7,7 @@
 #include <stdexcept>
 
 #include "constants.hpp"
+#include "timesolver.hpp"
 #include "cudalaunch.hpp"
 #include "demag.hpp"
 #include "ferromagnet.hpp"
@@ -15,16 +16,6 @@
 #include "strayfield.hpp"
 
 namespace {
-// Invalid settings are rejected collectively before any rank starts stepping.
-double tolerance(const char* name, double fallback) {
-  const char* value = std::getenv(name);
-  if (!value) return fallback;
-  char* end;
-  const double result = std::strtod(value, &end);
-  return end != value && *end == '\0' && std::isfinite(result) && result >= 0
-      ? result : -1;
-}
-
 struct History {
   const real* values[6];
   real weights[6];
@@ -105,10 +96,9 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
             magnet->grid().size().z,
             localOnly ? magnet->world()->session().rank() : 0,
             localOnly ? magnet->world()->session().size() : 1) {
-  const char* flag = std::getenv("MUMAXPLUS_DEMAG_CHECK");
-  int checked = !(flag && std::strcmp(flag, "0") == 0);
-  double tolerances[2] = {tolerance("MUMAXPLUS_DEMAG_ATOL", 1e-6),
-                          tolerance("MUMAXPLUS_DEMAG_RTOL", 1e-4)};
+  const auto& settings = magnet->world()->timesolver().demagSettings();
+  int checked = settings.checked;
+  double tolerances[2] = {settings.atol, settings.rtol};
   const auto& session = magnet_->world()->session();
   if (session.multiGpuEnabled()) {
     int result = MPI_Allreduce(MPI_IN_PLACE, tolerances, 2, MPI_DOUBLE, MPI_MIN,
@@ -179,6 +169,7 @@ Field DemagExtrapolator::eval(double time) {
     cudaLaunch(slab_.localCells, k_predictDemag, field.cu(),
                magnet_->magnetization()->field().cu(), magnet_->msat.cu(),
                self_, history, slab_.firstCell, slab_.localCells);
+  ++magnet_->world()->timesolver().demagStats.predicted;
   if (activeStepTimings) ++stepTimings().demagPredicted;
   stepTimings().demagPredict += checkpoint();
   return field;
@@ -212,6 +203,7 @@ bool DemagExtrapolator::checkStep(double time) {
   const double limit = atol_ + rtol_ * std::sqrt(squared[1]);
   const double ratio = error == 0 ? 0 : error / limit;
   auto& timings = stepTimings();
+  ++magnet_->world()->timesolver().demagStats.checks;
   ++timings.demagChecks;
   timings.demagCheckRatio = std::max(timings.demagCheckRatio, ratio);
   timings.demagCheck += checkpoint();

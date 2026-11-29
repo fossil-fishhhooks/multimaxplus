@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -7,6 +8,15 @@
 #include "datatypes.hpp"
 #include "dynamicequation.hpp"
 #include "world.hpp"
+
+struct DemagSettings {
+  bool enabled = false, checked = true;
+  double atol = 1e-6, rtol = 1e-4;
+};
+
+struct DemagStats {
+  std::uint64_t exact = 0, predicted = 0, checks = 0, retries = 0;
+};
 
 class Stepper;
 enum class RKmethod;
@@ -41,6 +51,13 @@ class TimeSolver {
   bool hasAdaptiveTimeStep() const { return !fixedTimeStep_; }
   bool allowsDemagExtrapolation() const { return advancing_ && !postStep_; }
 
+  void configureDemag(bool enabled, bool checked, double atol, double rtol);
+  const DemagSettings& demagSettings() const { return demagSettings_; }
+  DemagStats demagStats;
+  void invalidateDemagHistory() { ++demagRevision_; }
+  std::uint64_t demagRevision() const { return demagRevision_; }
+  void countExactDemag() { if (inStep_) ++demagStats.exact; }
+
   //------------- SET SOLVER SETTINGS ------------------------------------------
 
   void setRungeKuttaMethod(RKmethod);
@@ -51,13 +68,25 @@ class TimeSolver {
   void setMaxError(real maxError) { maxError_ = maxError; }
   void setSensibleFactor(real factor) { sensibleFactor_ = factor; }
   void setSensibleTimestepDefault(real dt);
-  void setTime(double time) { time_ = time; }
-  void setTimeStep(real dt) { timestep_ = dt; }
+  void setTime(double time) {
+    if (!advancing_ && time_ != time) invalidateDemagHistory();
+    time_ = time;
+  }
+  void setTimeStep(real dt) {
+    if (!advancing_ && timestep_ != dt) invalidateDemagHistory();
+    timestep_ = dt;
+  }
   void setUpperBound(real upperBound) { upperBound_ = upperBound; }
-  void enableAdaptiveTimeStep() { fixedTimeStep_ = false; }
-  void disableAdaptiveTimeStep() { fixedTimeStep_ = true; }
-  void setPostStepFunction(std::function<void()> func) { postStep_ = func; }
-  void clearPostStepFunction() { postStep_ = nullptr; }
+  void enableAdaptiveTimeStep() {
+    if (fixedTimeStep_) invalidateDemagHistory();
+    fixedTimeStep_ = false;
+  }
+  void disableAdaptiveTimeStep() {
+    if (!fixedTimeStep_) invalidateDemagHistory();
+    fixedTimeStep_ = true;
+  }
+  void setPostStepFunction(std::function<void()> func) { invalidateDemagHistory(); postStep_ = func; }
+  void clearPostStepFunction() { invalidateDemagHistory(); postStep_ = nullptr; }
 
   //------------- EXECUTING THE SOLVER -----------------------------------------
 
@@ -90,6 +119,11 @@ class TimeSolver {
   bool fixedTimeStep_ = false;
   std::function<void()> postStep_ = nullptr;
   bool advancing_ = false;
+  DemagSettings demagSettings_;
+  bool explicitDemagSettings_ = false, inStep_ = false;
+  std::uint64_t demagRevision_ = 0;
+  void updateDemagSettings(DemagSettings settings);
+  void readDemagEnvironment();
   class AdvanceScope;
   std::vector<DynamicEquation> eqs_;
 

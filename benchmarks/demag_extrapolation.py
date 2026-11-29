@@ -124,11 +124,60 @@ def make_case(shape, case="relaxation", cellsize_nm=2.0):
     return world, magnet, solver
 
 
+def check_lifecycle():
+    # Fixed dt and loose field tolerance isolate cache lifecycle from rejection.
+    def setup():
+        world, magnet, solver = make_case((8, 6, 4))
+        solver.timestep = 0.05e-12
+        solver.configure_demag_extrapolation(atol=1.0)
+        assert solver.demag_extrapolation == dict(enabled=True, checked=True, atol=1., rtol=1e-4)
+        return world, magnet, solver
+
+    world, magnet, solver = setup()
+    solver.steps(10)
+    expected = magnet.magnetization.eval()
+    counts = solver.demag_stats
+    del solver, magnet, world
+    world, magnet, solver = setup()
+    solver.steps(6)
+    magnet.magnetization.eval()
+    solver.run(2 * solver.timestep)
+    solver.steps(2)
+    np.testing.assert_array_equal(magnet.magnetization.eval(), expected)
+    assert solver.demag_stats == counts and counts["checks"] == 5
+
+    for edit in (lambda: setattr(magnet, "msat", 7e5),
+                 lambda: setattr(magnet, "magnetization", (1, 0, 0)),
+                 lambda: setattr(solver, "timestep", 0.04e-12),
+                 # A rank-local invalidation must re-prime both peers.
+                 lambda: solver.invalidate_demag_history() if
+                 int(os.environ.get("OMPI_COMM_WORLD_RANK", "0")) == 0 else None):
+        before = solver.demag_stats
+        edit()
+        solver.steps(5)
+        assert solver.demag_stats["predicted"] == before["predicted"]
+        assert solver.demag_stats["exact"] == before["exact"] + 30
+        solver.steps(1)
+        assert solver.demag_stats["checks"] == before["checks"] + 1
+
+    solver.configure_demag_extrapolation(False)
+    for method in ("Fehlberg", "Heun"):
+        if method == "Heun":
+            solver.configure_demag_extrapolation()
+            solver.set_method(method)
+        before = solver.demag_stats
+        solver.steps(8)
+        assert solver.demag_stats["exact"] > before["exact"]
+        assert solver.demag_stats["predicted"] == before["predicted"]
+
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--build-dir", default="build-a100")
+    parser.add_argument("--lifecycle", action="store_true", help="Also check history reuse and invalidation")
     parser.add_argument("--multigpu", action="store_true")
     parser.add_argument("--case", choices=CASES, default="relaxation")
     parser.add_argument("--grid", type=int, nargs=3, default=(32, 32, 8), metavar=("NX", "NY", "NZ"))
@@ -188,6 +237,11 @@ def main():
                         alpha=0.005 if args.case == "spin_wave" else (0.03 if args.case == "material" else 0.1))
         (args.output / "settings.json").write_text(json.dumps(metadata, indent=2) + "\n")
         print(f"Snapshots and errors: {args.output}", flush=True)
+    if args.lifecycle:
+        os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
+        check_lifecycle()
+        os.environ["MUMAXPLUS_PROFILE_STEPS"] = "1"
+        print(f"rank={rank} history lifecycle: PASS", flush=True)
     rows = []
     rank_records = []
     failed = False

@@ -70,6 +70,7 @@ class World {
 
   /** Return a reference to the world's timesolver. */
   TimeSolver& timesolver() const;
+  void invalidateDemagHistory() const;
 
   const Session& session() const { return session_; }
 

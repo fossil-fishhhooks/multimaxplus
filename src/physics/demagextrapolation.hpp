@@ -7,8 +7,7 @@
 
 class Ferromagnet;
 
-// Experimental degree-five predictor. Owned by the RK stepper and cleared at
-// continuous-advance boundaries. Public field evaluations never use this cache.
+// Experimental degree-five predictor. Owned by the RK stepper across compatible advances. Public field evaluations never use this cache.
 class DemagExtrapolator {
  public:
   DemagExtrapolator(const Ferromagnet*, bool localOnly);

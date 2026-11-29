@@ -1,6 +1,7 @@
 #include "rungekutta.hpp"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 #include <iostream>
 #include <sstream>
@@ -55,22 +56,30 @@ void RungeKuttaStepper::step() {
     if (result != MPI_SUCCESS) session.abort(result);
   }
 
-  const char* extrapolateFlag = std::getenv("MUMAXPLUS_EXTRAPOLATE_DEMAG");
-  int extrapolate = extrapolateFlag && std::strcmp(extrapolateFlag, "1") == 0 &&
+  const bool eligible = solver_->demagSettings().enabled &&
       solver_->allowsDemagExtrapolation() && !solver_->hasAdaptiveTimeStep() &&
       solver_->equations().size() == 1 && method_ == RKmethod::FEHLBERG &&
       canExtrapolateDemag(solver_->equations().front());
+  // An edit or layout change on any rank re-primes the predictor on every rank.
+  const real dt = solver_->timestep();
+  const bool sameDt = std::abs(dt - historyDt_) <= 8 * std::numeric_limits<real>::epsilon() * dt;
+  int vote[] = {eligible, demagPredictor_ && historyRevision_ == solver_->demagRevision() &&
+                          localRk == historyLocal_ && sameDt};
   if (session.multiGpuEnabled()) {
-    int result = MPI_Allreduce(MPI_IN_PLACE, &extrapolate, 1, MPI_INT, MPI_MIN,
+    int result = MPI_Allreduce(MPI_IN_PLACE, vote, 2, MPI_INT, MPI_MIN,
                                session.communicator());
     if (result != MPI_SUCCESS) session.abort(result);
   }
-  if (!extrapolate) resetDemagHistory();
+  if (!vote[0]) resetDemagHistory();
   else {
-    if (!demagPredictor_) {
+    if (!vote[1]) {
+      resetDemagHistory();
+      historyRevision_ = solver_->demagRevision();
+      historyLocal_ = localRk;
       const auto* rhs = static_cast<const FM_FieldQuantity*>(solver_->equations().front().rhs.get());
       demagPredictor_ = std::make_unique<DemagExtrapolator>(rhs->source(), localRk != 0);
     }
+    historyDt_ = dt;
     demagPredictor_->beginStep(solver_->time());
   }
 
@@ -115,6 +124,8 @@ void RungeKuttaStepper::step() {
       for (auto& eq : equations) eq.resetX();
       solver_->setTime(t0);
       demagPredictor_->retryExact();
+      historyRevision_ = solver_->demagRevision();
+      ++solver_->demagStats.retries;
       ++timings.demagRetries;
       continue;
     }

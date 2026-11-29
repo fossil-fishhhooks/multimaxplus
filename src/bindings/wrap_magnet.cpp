@@ -23,9 +23,10 @@ void wrap_magnet(py::module& m) {
       .def_property_readonly("elastic_displacement", &Magnet::elasticDisplacement)
       .def_property_readonly("elastic_velocity", &Magnet::elasticVelocity)
 
-      .def_readwrite("enable_as_stray_field_source", &Magnet::enableAsStrayFieldSource)
-      .def_readwrite("enable_as_stray_field_destination",
-                     &Magnet::enableAsStrayFieldDestination)
+      .def_property("enable_as_stray_field_source", [](const Magnet& m) { return m.enableAsStrayFieldSource; },
+                    setMagnetFlag(&Magnet::enableAsStrayFieldSource))
+      .def_property("enable_as_stray_field_destination", [](const Magnet& m) { return m.enableAsStrayFieldDestination; },
+                    setMagnetFlag(&Magnet::enableAsStrayFieldDestination))
       .def_property("enable_elastodynamics", &Magnet::enableElastodynamics,
                     &Magnet::setEnableElastodynamics)
 
