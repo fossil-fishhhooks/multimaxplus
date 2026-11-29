@@ -48,7 +48,7 @@ def worker(args):
     stats = solver.demag_stats
     exact, predicted = stats["exact"], stats["predicted"]
     expected = 36 + 6 * stats["retries"] + 2 * stats["checks"]
-    if (enabled and (predicted == 0 or exact + predicted != expected or
+    if (enabled and (predicted == 0 or exact + predicted + stats["reused"] != expected or
                      (args.worker == "extrapolated2" and stats["checks"] == 0))) or (not enabled and (predicted or exact != 36)):
         raise RuntimeError(f"Activation mismatch: exact/predicted={exact}/{predicted}")
     solver.steps(args.warmup)

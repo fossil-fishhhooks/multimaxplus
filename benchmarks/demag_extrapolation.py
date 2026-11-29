@@ -42,12 +42,13 @@ def advance(solver, count, details=False):
         log.seek(0)
         text = log.read().decode(errors="replace")
     exact = sum(map(int, re.findall(r"demag-exact=(\d+)", text)))
+    reused = sum(map(int, re.findall(r"demag-reused=(\d+)", text)))
     predicted = sum(map(int, re.findall(r"demag-predicted=(\d+)", text)))
     checks = sum(map(int, re.findall(r"demag-checks=(\d+)", text)))
     retries = sum(map(int, re.findall(r"demag-retries=(\d+)", text)))
     ratios = list(map(float, re.findall(r"demag-check-ratio=([^ ]+)", text)))
     if details:
-        return dict(exact=exact, predicted=predicted, checks=checks, retries=retries,
+        return dict(exact=exact, predicted=predicted, checks=checks, retries=retries, reused=reused,
                     check_ratio=max(ratios, default=0))
     return exact, predicted
 
@@ -144,7 +145,7 @@ def check_lifecycle():
     solver.run(2 * solver.timestep)
     solver.steps(2)
     np.testing.assert_array_equal(magnet.magnetization.eval(), expected)
-    assert solver.demag_stats == counts and counts["checks"] == 5
+    assert solver.demag_stats == counts and counts["checks"] == 5 and counts["reused"] == 4
 
     for edit in (lambda: setattr(magnet, "msat", 7e5),
                  lambda: setattr(magnet, "magnetization", (1, 0, 0)),
@@ -157,6 +158,7 @@ def check_lifecycle():
         solver.steps(5)
         assert solver.demag_stats["predicted"] == before["predicted"]
         assert solver.demag_stats["exact"] == before["exact"] + 30
+        assert solver.demag_stats["reused"] == before["reused"]
         solver.steps(1)
         assert solver.demag_stats["checks"] == before["checks"] + 1
 
@@ -259,12 +261,12 @@ def main():
             exact, predicted = stats["exact"], stats["predicted"]
             checks, retries = stats["checks"], stats["retries"]
             expected = 6 * (count + retries) + 2 * checks
-            if enabled and (predicted == 0 or exact + predicted != expected or
+            if enabled and (predicted == 0 or exact + predicted + stats["reused"] != expected or
                             (not args.unchecked and checks == 0)):
                 raise RuntimeError(f"rank={rank}: predictor did not activate; rebuild/check eligibility")
             if enabled and args.expect_retry and retries == 0:
                 raise RuntimeError("Expected at least one rejected prediction and exact retry")
-            rank_records.append(dict(endpoint=endpoint, mode=mode, refinement=refinement,
+            rank_records.append(dict(reused=stats["reused"], endpoint=endpoint, mode=mode, refinement=refinement,
                                      exact=exact, predicted=predicted, checks=checks, retries=retries))
             if not enabled and predicted:
                 raise RuntimeError("Exact control unexpectedly used prediction")

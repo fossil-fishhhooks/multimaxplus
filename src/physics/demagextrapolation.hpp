@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 
 #include "field.hpp"
 #include "physicalslab.hpp"
@@ -18,6 +19,9 @@ class DemagExtrapolator {
 
  private:
   Field exact();
+  Field checkedField_;
+  double checkedTime_ = -1;
+  std::uint64_t checkedRevision_ = 0;
   const Ferromagnet* magnet_;
   bool checked_ = true, exactStep_ = false;
   double atol_ = 1e-6, rtol_ = 1e-4;  // B-field tolerances, in tesla / dimensionless.

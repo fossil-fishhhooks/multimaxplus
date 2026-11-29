@@ -15,7 +15,7 @@ struct DemagSettings {
 };
 
 struct DemagStats {
-  std::uint64_t exact = 0, predicted = 0, checks = 0, retries = 0;
+  std::uint64_t exact = 0, predicted = 0, checks = 0, retries = 0, reused = 0;
 };
 
 class Stepper;

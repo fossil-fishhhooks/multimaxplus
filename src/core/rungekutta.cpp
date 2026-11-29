@@ -185,6 +185,7 @@ void RungeKuttaStepper::step() {
          << " demag-inverse=" << timings.demagInverse
          << " demag-crop=" << timings.demagCrop << " demag-gather=" << timings.demagGather
          << " demag-exact=" << timings.demagExact
+         << " demag-reused=" << timings.demagReused
          << " demag-predicted=" << timings.demagPredicted
          << " demag-history=" << timings.demagHistory
          << " demag-predict=" << timings.demagPredict

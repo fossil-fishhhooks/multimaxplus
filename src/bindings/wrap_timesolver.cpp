@@ -40,7 +40,8 @@ void wrap_timesolver(py::module& m) {
       .def_property_readonly("demag_stats", [](const TimeSolver& s) {
         const auto& v = s.demagStats;
         return py::dict(py::arg("exact") = v.exact, py::arg("predicted") = v.predicted,
-                        py::arg("checks") = v.checks, py::arg("retries") = v.retries);
+                        py::arg("checks") = v.checks, py::arg("retries") = v.retries,
+                        py::arg("reused") = v.reused);
       })
       .def("step", &TimeSolver::step)
       .def("steps", &TimeSolver::steps)

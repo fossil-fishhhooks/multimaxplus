@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 #include "constants.hpp"
 #include "timesolver.hpp"
@@ -122,7 +123,10 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
 
 void DemagExtrapolator::beginStep(double time) {
   // No duplicate timestamps, backwards history, or samples from old restarts.
-  if (time <= previousTime_) samples_ = next_ = 0;
+  if (time <= previousTime_) {
+    samples_ = next_ = 0;
+    checkedField_.clear();
+  }
   previousTime_ = startTime_ = time;
   firstStage_ = true;
   exactStep_ = false;
@@ -137,7 +141,17 @@ Field DemagExtrapolator::exact() {
 Field DemagExtrapolator::eval(double time) {
   if (firstStage_) {
     // One exact sample at the accepted starting state, never at trial states.
-    Field field = exact();
+    auto& solver = magnet_->world()->timesolver();
+    Field field;
+    if (!checkedField_.empty() && time == checkedTime_ &&
+        solver.demagRevision() == checkedRevision_) {
+      field = std::move(checkedField_);
+      ++solver.demagStats.reused;
+      if (activeStepTimings) ++stepTimings().demagReused;
+    } else {
+      field = exact();
+    }
+    checkedField_.clear();
     StepCheckpoint checkpoint;
     const int slot = next_;
     residual_[slot].allocate(size_t(3) * slab_.localCells);
@@ -207,12 +221,20 @@ bool DemagExtrapolator::checkStep(double time) {
   ++timings.demagChecks;
   timings.demagCheckRatio = std::max(timings.demagCheckRatio, ratio);
   timings.demagCheck += checkpoint();
-  return std::isfinite(error) && std::isfinite(limit) && error <= limit;
+  const bool accepted = std::isfinite(error) && std::isfinite(limit) && error <= limit;
+  if (accepted) {
+    // The next stage 0 starts at this same accepted magnetization.
+    checkedField_ = std::move(reference);
+    checkedTime_ = time;
+    checkedRevision_ = magnet_->world()->timesolver().demagRevision();
+  }
+  return accepted;
 }
 
 void DemagExtrapolator::retryExact() {
   // Discard rejected history. Retry once, at the SAME dt, with exact demag at
   // every stage; the restored starting state seeds a fresh history.
+  checkedField_.clear();
   samples_ = next_ = 0;
   firstStage_ = true;
   exactStep_ = true;

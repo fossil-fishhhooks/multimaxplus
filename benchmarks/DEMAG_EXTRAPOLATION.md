@@ -28,6 +28,11 @@ Only magnetic cells participate. Slab maxima are reduced across MPI ranks;
 all ranks use the same decision. Settings that differ between ranks use the
 smallest tolerances, and checking is enabled if any rank enables it.
 
+An accepted check retains its exact field for stage 0 of the next step at the
+same time and unchanged revision. Moving the field transfers its buffers without
+a GPU copy. History invalidation and rejected steps discard this cache.
+The `reused` counter reports saved solves; `exact` counts actual evaluations.
+
 A failed check restores the starting magnetization and time, discards history,
 and repeats the entire step at the SAME dt using exact demag at every stage.
 This exact retry is not checked again, preventing a retry loop. The retry's

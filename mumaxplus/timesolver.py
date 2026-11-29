@@ -110,7 +110,7 @@ class TimeSolver:
 
     @property
     def demag_stats(self):
-        """Cumulative per-rank self-demag solves, predictions, endpoint checks and retries during steps."""
+        """Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused check fields during steps."""
         return self._impl.demag_stats
 
     def invalidate_demag_history(self):
