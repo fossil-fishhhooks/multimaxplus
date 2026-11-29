@@ -12,15 +12,15 @@ mpirun --allow-run-as-root --bind-to none -n 2 \
   --output "$output/forced-retry"
 # Single-GPU check path and thin/uneven ownership layouts.
 python benchmarks/demag_extrapolation.py --build-dir "$build" \
-  --grid 8 6 4 --times-ps 2 --output "$output/single"
+  --case anisotropy_dmi --grid 8 6 4 --times-ps 2 --output "$output/single"
 for grid in '17 19 3' '17 19 1'; do
   read -r nx ny nz <<< "$grid"
   mpirun --allow-run-as-root --bind-to none -n 2 \
     python benchmarks/demag_extrapolation.py --multigpu --build-dir "$build" \
-    --grid "$nx" "$ny" "$nz" --times-ps 2 \
+    --case dynamic_bias --grid "$nx" "$ny" "$nz" --times-ps 2 \
     --output "$output/ownership-${nx}-${ny}-${nz}"
 done
-for scenario in reversal domain_wall spin_wave material shaped; do
+for scenario in reversal domain_wall spin_wave material shaped anisotropy_dmi dynamic_bias; do
   mpirun --allow-run-as-root --bind-to none -n 2 \
     python benchmarks/demag_extrapolation.py --multigpu --build-dir "$build" \
     --case "$scenario" --grid 64 32 4 --times-ps 10 100 \

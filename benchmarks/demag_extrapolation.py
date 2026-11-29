@@ -53,7 +53,7 @@ def advance(solver, count, details=False):
 
 
 
-CASES = ("relaxation", "reversal", "domain_wall", "spin_wave", "material", "shaped")
+CASES = ("relaxation", "reversal", "domain_wall", "spin_wave", "material", "shaped", "anisotropy_dmi", "dynamic_bias")
 
 
 def make_case(shape, case="relaxation", cellsize_nm=2.0):
@@ -104,6 +104,19 @@ def make_case(shape, case="relaxation", cellsize_nm=2.0):
         magnet.msat = np.broadcast_to(np.where(x < nx // 2, 6e5, 9e5), (nz, ny, nx))[None, ...].copy()
         magnet.aex = np.broadcast_to(np.where(x < nx // 2, 8e-12, 16e-12), (nz, ny, nx))[None, ...].copy()
         magnet.alpha = 0.03
+    if case == "anisotropy_dmi":
+        magnet.ku1 = 2e4
+        magnet.anisU = (0, 0, 1)
+        magnet.dmi_tensor.set_interfacial_dmi(0.5e-3)
+    elif case == "dynamic_bias":
+        # Also exercise a spatial bias on top of its time-dependent term.
+        bias_field = np.empty_like(initial)
+        bias_field[0] = -0.0246
+        bias_field[1] = 0.0043 + 0.002 * np.cos(2 * np.pi * x / nx)
+        bias_field[2] = 0.002
+        magnet.bias_magnetic_field = bias_field
+        magnet.bias_magnetic_field.add_time_term(
+            lambda t: (0, 0.01 * np.sin(2 * np.pi * t / 20e-12), 0))
     magnet.magnetization = initial
     solver = world.timesolver
     solver.set_method("Fehlberg")

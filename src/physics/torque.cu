@@ -2,6 +2,8 @@
 
 #include "antiferromagnet.hpp"
 #include "anisotropy.hpp"
+#include "atmexchange.hpp"
+#include "local_dmi.hpp"
 #include "demag.hpp"
 #include "demagextrapolation.hpp"
 #include "dmi.hpp"
@@ -38,6 +40,7 @@ namespace {
 bool canFuseLlgFields(const Ferromagnet* magnet) {
   return !magnet->isSublattice() &&
          anisotropyAssuredZero(magnet) && inhomoDmiAssuredZero(magnet) &&
+         homoDmiAssuredZero(magnet) && atmExchangeAssuredZero(magnet) &&
          magnetoelasticAssuredZero(magnet) &&
          strayFieldsAssuredZero(magnet) &&
          magnet->biasMagneticField.isUniform() &&
@@ -139,7 +142,8 @@ const Ferromagnet* localRkMagnet(const DynamicEquation& eq) {
 
 bool canExtrapolateDemag(const DynamicEquation& eq) {
   const auto* magnet = deterministicMagnet(eq);
-  if (!magnet || !canFuseLlgFields(magnet) || magnet->msat.isDynamic()) return false;
+  if (!magnet || magnet->msat.isDynamic() || demagFieldAssuredZero(magnet) ||
+      !magnetoelasticAssuredZero(magnet) || !strayFieldsAssuredZero(magnet)) return false;
   const auto* rhs = static_cast<const FM_FieldQuantity*>(eq.rhs.get());
   if (!(rhs->evaluates(evalTorque) || rhs->evaluates(evalLlgTorque))) return false;
   const auto pbc = magnet->world()->pbcRepetitions();
@@ -179,7 +183,8 @@ static Field llgTorque(const Ferromagnet* magnet, bool localOnly,
     timings.llg += checkpoint();
     return torque;
   }
-  Field h = localOnly ? evalEffectiveFieldLocalSlab(magnet) : evalEffectiveField(magnet);
+  Field h = predictor ? evalEffectiveFieldRk(magnet, localOnly, predictor)
+                      : (localOnly ? evalEffectiveFieldLocalSlab(magnet) : evalEffectiveField(magnet));
   StepCheckpoint checkpoint;
   auto m = magnet->magnetization()->field().cu();
   auto alpha = magnet->alpha.cu();

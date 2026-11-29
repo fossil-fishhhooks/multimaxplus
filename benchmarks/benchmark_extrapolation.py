@@ -16,7 +16,7 @@ import sys
 import time
 
 from benchmark_suite import Driver, label, shape_arg, write_json
-from demag_extrapolation import advance, make_case
+from demag_extrapolation import CASES, advance, make_case
 
 
 MODES = {"normal": (1, False), "exact2": (2, False), "unchecked2": (2, True), "extrapolated2": (2, True)}
@@ -89,7 +89,7 @@ def main():
     parser.add_argument("--build-dir", type=Path, default=Path("build-a100"))
     parser.add_argument("--sizes", type=shape_arg, nargs="+", default=[(512, 512, 32), (1024, 1024, 32)])
     parser.add_argument("--dt-ps", type=float, default=0.1)
-    parser.add_argument("--case", choices=("relaxation", "reversal", "domain_wall", "spin_wave", "material", "shaped"), default="relaxation")
+    parser.add_argument("--case", choices=CASES, default="relaxation")
     parser.add_argument("--cellsize-nm", type=float, default=2.0)
     parser.add_argument("--atol", type=float, default=1e-6)
     parser.add_argument("--rtol", type=float, default=1e-4)

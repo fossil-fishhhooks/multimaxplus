@@ -2,8 +2,11 @@
 
 Enable with `MUMAXPLUS_EXTRAPOLATE_DEMAG=1`. Exact demag remains the default.
 The predictor is limited to the existing fixed-step Fehlberg, single ordinary
-ferromagnet, deterministic fused-field case: exchange, self-demag, static uniform
-bias, no PBC, no anisotropy/DMI/magnetoelastic/cross-magnet fields, and static Ms.
+ferromagnet, deterministic case with static Ms, no PBC, and no magnetoelastic or
+cross-magnet fields. Anisotropy, DMI, and spatial/time-dependent bias use the
+existing general field assembly: only self-demag is predicted, while the other
+fields are evaluated normally at each RK stage. The simple fused path remains
+available when those extra terms are absent.
 History is cleared between `steps(n)` / `run(duration)` calls; callbacks and
 adaptive timestepping use exact demag. This change does not add adaptive dt.
 
@@ -49,7 +52,8 @@ After building, run `bash benchmarks/check_demag_control.sh OUTPUT_DIRECTORY`.
 It checks activation, forces rollback/retry with zero tolerances, compares exact
 references, exercises single-GPU and two-GPU thin/uneven layouts, samples reversal,
 a domain-wall initial state, low-damping spin-wave initial state, two materials,
-an elliptical mask, a different cell size, and a longer reversal trajectory.
+an elliptical mask, anisotropy plus DMI, spatial/time-dependent bias, a different
+cell size, and a longer reversal trajectory.
 Rank counts/check/retry agreement is checked after MPI jobs finish. Runtime
 assertions test control flow; inspect each `errors.csv` for physical accuracy.
 No general accuracy threshold is assumed.
