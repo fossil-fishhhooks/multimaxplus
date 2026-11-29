@@ -33,10 +33,9 @@ same time and unchanged revision. Moving the field transfers its buffers without
 a GPU copy. History invalidation and rejected steps discard this cache.
 The `reused` counter reports saved solves; `exact` counts actual evaluations.
 
-A failed check restores the starting magnetization and time, discards history,
+A failed check restores the starting magnetization and time, retains exact boundary samples,
 and repeats the entire step at the SAME dt using exact demag at every stage.
-This exact retry is not checked again, preventing a retry loop. The retry's
-starting state seeds fresh history. It does not fix an unstable exact-RK dt.
+This exact retry is not checked again, preventing a retry loop. The next step can predict again immediately from the retained samples. It does not fix an unstable exact-RK dt.
 
 Settings (read when an advance creates its predictor):
 

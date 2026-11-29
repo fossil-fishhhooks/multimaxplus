@@ -162,6 +162,12 @@ def check_lifecycle():
         solver.steps(1)
         assert solver.demag_stats["checks"] == before["checks"] + 1
 
+    # Repeated run() calls must neither add a rounding-sized step nor re-prime.
+    before = solver.demag_stats
+    for _ in range(3):
+        solver.run(10 * solver.timestep)
+    assert solver.demag_stats["checks"] == before["checks"] + 30
+
     solver.configure_demag_extrapolation(False)
     for method in ("Fehlberg", "Heun"):
         if method == "Heun":

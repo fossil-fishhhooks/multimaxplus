@@ -27,7 +27,6 @@ class RungeKuttaStepper : public Stepper {
   RKmethod method_;
   std::unique_ptr<DemagExtrapolator> demagPredictor_;
   std::uint64_t historyRevision_ = 0;
-  real historyDt_ = 0;
   int historyLocal_ = 0;
   // Coefficients stay unchanged until a different RK stepper is created.
   std::vector<GpuBuffer<real>> stageWeightsGpu_;

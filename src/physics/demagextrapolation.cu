@@ -6,6 +6,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <utility>
+#include <limits>
 
 #include "constants.hpp"
 #include "timesolver.hpp"
@@ -153,6 +154,17 @@ Field DemagExtrapolator::eval(double time) {
     }
     checkedField_.clear();
     StepCheckpoint checkpoint;
+    // Short endpoint steps must not create almost duplicate interpolation nodes.
+    double span = 0, separation = INFINITY;
+    for (int j = 0; j < samples_; ++j) {
+      const double distance = std::abs(startTime_ - times_[j]);
+      span = std::max(span, distance);
+      separation = std::min(separation, distance);
+    }
+    const double spacing = std::max(1e-3 * span / std::max(1, samples_),
+        32 * std::numeric_limits<double>::epsilon() * std::abs(startTime_));
+    firstStage_ = false;
+    if (samples_ && separation <= spacing) return field;
     const int slot = next_;
     residual_[slot].allocate(size_t(3) * slab_.localCells);
     if (slab_.localCells > 0)
@@ -232,10 +244,9 @@ bool DemagExtrapolator::checkStep(double time) {
 }
 
 void DemagExtrapolator::retryExact() {
-  // Discard rejected history. Retry once, at the SAME dt, with exact demag at
-  // every stage; the restored starting state seeds a fresh history.
+  // Boundary samples precede the rejected trial and remain valid. Retry with
+  // exact stages, without inserting the same starting sample a second time.
   checkedField_.clear();
-  samples_ = next_ = 0;
-  firstStage_ = true;
+  firstStage_ = false;
   exactStep_ = true;
 }

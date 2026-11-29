@@ -1,8 +1,10 @@
 #include "timesolver.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 
@@ -196,17 +198,28 @@ void TimeSolver::run(real duration) {
   AdvanceScope advance(*this);
   if (duration <= 0)
     return;
-  double stoptime = time_ + duration;
-  auto runcondition = [this, stoptime]() {
-    return this->time() < stoptime - this->timestep();
-  };
-  runwhile(runcondition);
-
-  // make final time step to end exactly at stoptime
-  real oldTimestep = timestep();
-  setTimeStep(stoptime - time_);
-  step();
-  postStep();
-  if (fixedTimeStep_)
-    setTimeStep(oldTimestep);
+  const double stoptime = time_ + duration;
+  // Duration/dt use real, while the accumulated clock uses double.
+  double tolerance = 8 * std::numeric_limits<real>::epsilon() * duration +
+      8 * std::numeric_limits<double>::epsilon() *
+          std::max(std::abs(time_), std::abs(stoptime));
+  while (stoptime - time_ > tolerance) {
+    const double remaining = stoptime - time_;
+    if (remaining > timestep() + tolerance) {
+      step();
+      tolerance += 2 * std::numeric_limits<double>::epsilon() * std::abs(time_);
+      continue;
+    }
+    const real oldTimestep = timestep();
+    setTimeStep(remaining);
+    try {
+      step();
+    } catch (...) {
+      if (fixedTimeStep_) setTimeStep(oldTimestep);
+      throw;
+    }
+    if (fixedTimeStep_) setTimeStep(oldTimestep);
+    break;
+  }
+  time_ = stoptime;
 }

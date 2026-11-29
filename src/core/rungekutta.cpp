@@ -61,10 +61,8 @@ void RungeKuttaStepper::step() {
       solver_->equations().size() == 1 && method_ == RKmethod::FEHLBERG &&
       canExtrapolateDemag(solver_->equations().front());
   // An edit or layout change on any rank re-primes the predictor on every rank.
-  const real dt = solver_->timestep();
-  const bool sameDt = std::abs(dt - historyDt_) <= 8 * std::numeric_limits<real>::epsilon() * dt;
   int vote[] = {eligible, demagPredictor_ && historyRevision_ == solver_->demagRevision() &&
-                          localRk == historyLocal_ && sameDt};
+                          localRk == historyLocal_};
   if (session.multiGpuEnabled()) {
     int result = MPI_Allreduce(MPI_IN_PLACE, vote, 2, MPI_INT, MPI_MIN,
                                session.communicator());
@@ -79,7 +77,6 @@ void RungeKuttaStepper::step() {
       const auto* rhs = static_cast<const FM_FieldQuantity*>(solver_->equations().front().rhs.get());
       demagPredictor_ = std::make_unique<DemagExtrapolator>(rhs->source(), localRk != 0);
     }
-    historyDt_ = dt;
     demagPredictor_->beginStep(solver_->time());
   }
 
