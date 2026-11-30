@@ -19,6 +19,22 @@ def load(path):
     return state
 
 
+def validate_time(state):
+    target, actual, dt = (float(state[key]) for key in ("target_time", "time", "dt"))
+    if not all(np.isfinite(value) and value > 0 for value in (target, actual, dt)):
+        raise ValueError("Invalid saved time or timestep")
+    steps = int(state.get("steps", round(target / dt)))
+    expected = steps * dt
+    clock_tolerance = max(1e-22, 8 * np.finfo(np.float64).eps * steps * abs(expected))
+    if steps < 1 or abs(actual - expected) > clock_tolerance:
+        raise ValueError(f"Clock mismatch: actual={actual:.17g}, steps*dt={expected:.17g}")
+    dtype = np.float32 if state["settings"].get("precision") == "SINGLE" else state["m"].dtype
+    endpoint_tolerance = max(1e-20, 2 * np.finfo(dtype).eps * abs(target))
+    if abs(expected - target) > endpoint_tolerance:
+        raise ValueError(f"Wrong endpoint: steps*dt={expected:.17g}, target={target:.17g}")
+    return endpoint_tolerance + clock_tolerance
+
+
 def compare(a, b):
     for key in ("grid", "cellsize", "geometry", "case"):
         if not np.array_equal(a[key], b[key]):
@@ -29,9 +45,9 @@ def compare(a, b):
         if left is not None and right is not None and left != right:
             raise ValueError(f"Different {key} in the compared runs")
     target = float(a["target_time"])
-    tolerance = max(1e-20, abs(target) * 1e-8)
-    if any(abs(float(s["time"]) - target) > tolerance for s in (a, b)):
-        raise ValueError("Actual integration time differs from the comparison endpoint")
+    tolerance = max(validate_time(a), validate_time(b))
+    if abs(float(a["time"]) - float(b["time"])) > tolerance:
+        raise ValueError("Actual timestamps differ beyond timestep rounding")
     if a["m"].shape != b["m"].shape or not np.isfinite(a["m"]).all() or not np.isfinite(b["m"]).all():
         raise ValueError("Incompatible shapes or nonfinite magnetization")
     mask = a["geometry"].astype(bool)
@@ -45,7 +61,9 @@ def compare(a, b):
     return dict(max_error=float(np.sqrt(selected.max())), rms_error=float(np.sqrt(selected.mean())),
                 mean_vector_error=float(np.linalg.norm(delta[:, mask].mean(axis=1))),
                 worst_x=int(worst[2]), worst_y=int(worst[1]), worst_z=int(worst[0]),
-                norm_error_a=normalization[0], norm_error_b=normalization[1])
+                norm_error_a=normalization[0], norm_error_b=normalization[1],
+                actual_time_a_s=float(a["time"]), actual_time_b_s=float(b["time"]),
+                time_difference_s=float(a["time"]) - float(b["time"]))
 
 
 def main():
@@ -59,7 +77,10 @@ def main():
         a, b = load(left), load(right)
         if not np.isclose(float(a["target_time"]), float(b["target_time"]), rtol=1e-10, atol=1e-20):
             continue
-        result = compare(a, b)
+        try:
+            result = compare(a, b)
+        except ValueError as error:
+            raise ValueError(f"{left} versus {right}: {error}") from error
         rows.append(dict(a=str(left), b=str(right), time_ps=float(a["target_time"]) * 1e12,
                          dt_a_ps=float(a["dt"]) * 1e12, dt_b_ps=float(b["dt"]) * 1e12,
                          dtype_a=str(a["m"].dtype), dtype_b=str(b["m"].dtype), **result))

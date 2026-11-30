@@ -323,7 +323,7 @@ def main():
             if rank == 0:
                 label = f"{endpoint:02d}-{mode}-dt{refinement}"
                 np.savez(args.output / f"{label}.npz", m=m, geometry=geometry,
-                         time=actual_time, target_time=time_ps * 1e-12,
+                         time=actual_time, target_time=time_ps * 1e-12, steps=count, precision=FP_PRECISION,
                          dt=solver.timestep, grid=args.grid, cellsize=cellsize,
                          case=args.case, extrapolated=enabled, exact_evaluations=exact,
                          predicted_evaluations=predicted, checks=checks, retries=retries, check_ratio=stats["check_ratio"])
