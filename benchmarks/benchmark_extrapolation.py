@@ -30,9 +30,9 @@ def worker(args):
         root = args.original_repo.resolve()
     build = (root / (args.original_build_dir if args.worker == "original" else args.build_dir)).resolve()
     sys.path[:0] = [str(root), str(build / "src/bindings")]
-    from mumaxplus import _cpp
+    from mumaxplus import _cpp, FP_PRECISION
 
-    if not Path(_cpp.__file__).resolve().is_relative_to(build):
+    if FP_PRECISION != args.precision or not Path(_cpp.__file__).resolve().is_relative_to(build):
         raise RuntimeError(f"Wrong backend: {_cpp.__file__}")
     ranks, enabled = MODES[args.worker]
     rank = int(os.environ.get("OMPI_COMM_WORLD_RANK", "0"))
@@ -70,7 +70,7 @@ def worker(args):
     if not np.isfinite(mean).all():
         raise RuntimeError("Nonfinite final magnetization")
     write_json(args.output / f"rank-{rank}.json", dict(
-        rank=rank, mode=args.worker, backend=str(_cpp.__file__), backend_sha256=sha256(Path(_cpp.__file__)),
+        rank=rank, mode=args.worker, precision=FP_PRECISION, backend=str(_cpp.__file__), backend_sha256=sha256(Path(_cpp.__file__)),
         counts=counts, intervals=intervals, mean_m=mean.tolist(), final_time_s=solver.time,
         probe_exact=exact, probe_predicted=predicted, probe_checks=stats["checks"], probe_retries=stats["retries"],
     ))
@@ -91,6 +91,7 @@ def batch_times(records, steps):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build-a100"))
+    parser.add_argument("--precision", choices=("SINGLE", "DOUBLE"), default="SINGLE")
     parser.add_argument("--original-repo", type=Path)
     parser.add_argument("--original-build-dir", type=Path, default=Path("build"))
     parser.add_argument("--initial-state", type=Path)
@@ -129,7 +130,7 @@ def main():
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
     write_json(args.output / "settings.json", dict(
-        dt_ps=args.dt_ps, atol=args.atol, rtol=args.rtol, near=args.near, case=args.case, cellsize_nm=args.cellsize_nm, steps=args.steps, warmup=args.warmup, batches=args.batches,
+        precision=args.precision, dt_ps=args.dt_ps, atol=args.atol, rtol=args.rtol, near=args.near, case=args.case, cellsize_nm=args.cellsize_nm, steps=args.steps, warmup=args.warmup, batches=args.batches,
         sizes=args.sizes, build_dir=str(args.build_dir), initial_state=str(args.initial_state),
         original_repo=str(args.original_repo), original_build_dir=str(args.original_build_dir),
         initial_sha256=sha256(args.initial_state) if args.initial_state else None,
@@ -148,7 +149,7 @@ def main():
             job = args.output / label(grid) / mode
             job.mkdir(parents=True)
             command = [sys.executable, str(Path(__file__).resolve()),
-                       "--worker", mode, "--grid", label(grid),
+                       "--worker", mode, "--precision", args.precision, "--grid", label(grid),
                        "--build-dir", str(args.build_dir), "--output", str(job),
                        "--dt-ps", str(args.dt_ps), "--steps", str(args.steps),
                        "--warmup", str(args.warmup), "--batches", str(args.batches),
@@ -165,6 +166,7 @@ def main():
                 command.append("--multigpu")
                 command = [args.mpirun, "--allow-run-as-root", "--bind-to", "none", "-n", str(ranks)] + command
             env = os.environ.copy()
+            env["MUMAXPLUS_FP_PRECISION"] = args.precision
             env.setdefault("NVSHMEM_SYMMETRIC_SIZE", "32G")
             print(f"{label(grid)} {mode} ...", flush=True)
             with (job / "run.log").open("w") as log:

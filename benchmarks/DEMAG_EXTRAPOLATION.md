@@ -143,3 +143,19 @@ and retries during solver steps. Checks include one prediction and one exact
 evaluation. Take the difference of two snapshots to measure an interval.
 Timed batches continue from warmup with profiling off. The CSV records counter
 deltas, and timings include CUDA completion and the single-host span across ranks.
+
+
+## Initial precision audit
+
+Run `python benchmarks/initial_precision.py --initial-state STATE.npy --output AUDIT_DIR`
+to compare the loaded SP4 field-2 state, represented parameters, demag/exchange
+fields, effective field and torque in SINGLE and DOUBLE builds. The default
+build directories are build-a100 and build-a100-double. The audit advances no
+timesteps and writes the fields, initial-errors.csv, and per-precision summaries.
+Relative field errors use the maximum double-precision vector magnitude as
+their scale. The CPU LLG check uses each run's own stored magnetization,
+effective field, alpha and gamma; it diagnoses torque arithmetic consistency.
+
+Timing runs accept `--precision DOUBLE --build-dir build-a100-double`.
+An upstream comparison at that precision also requires an upstream double build
+selected with --original-build-dir. Reports and plots record the precision.

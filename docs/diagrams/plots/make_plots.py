@@ -42,7 +42,8 @@ def title(settings, grid=None):
     case = settings["case"]
     name = {"standard4a": "SP4 · field 1", "standard4b": "SP4 · field 2"}.get(case, f"Synthetic {case}")
     grid = grid or "x".join(map(str, settings["grid"]))
-    return f"{name}\n{grid.replace('x', '×')}"
+    precision = {"SINGLE": "Single precision", "DOUBLE": "Double precision"}.get(settings.get("precision"), "Precision unrecorded")
+    return f"{name} · {precision}\n{grid.replace('x', '×')}"
 
 
 def style(ax):
@@ -93,7 +94,7 @@ def main():
             panels.append((settings, grid, groups))
         for row in rows:
             if row["mode"] in LABELS:
-                export.append(dict(source=str(path.relative_to(args.data)), case=settings["case"],
+                export.append(dict(source=str(path.relative_to(args.data)), case=settings["case"], precision=settings.get("precision", "unrecorded"),
                                    dt_ps=settings["dt_ps"], **row))
     columns = min(4, len(panels))
     lines = (len(panels) + columns - 1) // columns
@@ -120,12 +121,13 @@ def main():
     fig.text(.04, .025, "Batch medians; whiskers show the observed range.", fontsize=9, color="#666666")
     save(fig, args.output, "01_timestep_time")
 
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
+    baselines = ("original", "normal") if any("original" in groups for _, _, groups in panels) else ("normal",)
+    fig, axes = plt.subplots(1, len(baselines), figsize=(14, 5.5), squeeze=False)
     fig.subplots_adjust(left=.05, right=.98, top=.66, bottom=.20, wspace=.2)
     fig.text(.04, .96, "Simulation speedup", fontsize=19, weight="semibold", va="top")
     legend(fig, ("normal", "exact2", "extrapolated2"))
     modes = ("normal", "exact2", "extrapolated2")
-    for ax, baseline in zip(axes, ("original", "normal")):
+    for ax, baseline in zip(axes.flat, baselines):
         for i, (_, _, groups) in enumerate(panels):
             for j, mode in enumerate(modes):
                 if baseline not in groups or mode not in groups:
