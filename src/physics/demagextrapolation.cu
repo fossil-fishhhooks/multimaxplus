@@ -30,22 +30,46 @@ __device__ real3 selfField(CuField m, CuParameter msat, real3 self, int cell) {
           self.z * ms * direction.z};
 }
 
+// Magnetization is replicated, so neighboring source cells can cross rank slabs.
+__device__ real3 nearField(CuField m, CuParameter msat, real3 self,
+                           const real* kernel, int cell) {
+  if (!kernel) return selfField(m, msat, self, cell);
+  real3 field{0, 0, 0};
+  const int3 center = m.system.grid.index2coord(cell);
+  int offset = 0;
+  for (int z = -1; z <= 1; ++z)
+    for (int y = -1; y <= 1; ++y)
+      for (int x = -1; x <= 1; ++x, offset += 6) {
+        const int3 source{center.x + x, center.y + y, center.z + z};
+        if (!m.system.inGeometry(source)) continue;
+        const int idx = m.system.grid.coord2index(source);
+        const real3 direction = m.vectorAt(idx);
+        const real ms = msat.valueAt(idx);
+        const real mx = ms * direction.x, my = ms * direction.y, mz = ms * direction.z;
+        const real* k = kernel + offset; // xx, yy, zz, xy, xz, yz
+        field.x += k[0] * mx + k[3] * my + k[4] * mz;
+        field.y += k[3] * mx + k[1] * my + k[5] * mz;
+        field.z += k[4] * mx + k[5] * my + k[2] * mz;
+      }
+  return field;
+}
+
 __global__ void k_saveDemagResidual(real* residual, CuField field, CuField m,
-                                    CuParameter msat, real3 self,
+                                    CuParameter msat, real3 self, const real* kernel,
                                     int first, int count) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i >= count) return;
   const int cell = first + i;
   real3 value{0, 0, 0};
   if (m.cellInGeometry(cell))
-    value = field.vectorAt(cell) - selfField(m, msat, self, cell);
+    value = field.vectorAt(cell) - nearField(m, msat, self, kernel, cell);
   residual[i] = value.x;
   residual[count + i] = value.y;
   residual[2 * count + i] = value.z;
 }
 
 __global__ void k_predictDemag(CuField field, CuField m, CuParameter msat,
-                               real3 self, History history, int first, int count) {
+                               real3 self, const real* kernel, History history, int first, int count) {
   const int i = blockIdx.x * blockDim.x + threadIdx.x;
   if (i >= count) return;
   const int cell = first + i;
@@ -53,7 +77,7 @@ __global__ void k_predictDemag(CuField field, CuField m, CuParameter msat,
     field.setVectorInCell(cell, real3{0, 0, 0});
     return;
   }
-  const real3 local = selfField(m, msat, self, cell);
+  const real3 local = nearField(m, msat, self, kernel, cell);
   for (int c = 0; c < 3; ++c) {
     real value = c == 0 ? local.x : (c == 1 ? local.y : local.z);
     for (int j = 0; j < 6; ++j)
@@ -100,6 +124,7 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
             localOnly ? magnet->world()->session().size() : 1) {
   const auto& settings = magnet->world()->timesolver().demagSettings();
   int checked = settings.checked;
+  int near = settings.near;
   double tolerances[2] = {settings.atol, settings.rtol};
   const auto& session = magnet_->world()->session();
   if (session.multiGpuEnabled()) {
@@ -108,6 +133,11 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
     if (result != MPI_SUCCESS) session.abort(result);
     result = MPI_Allreduce(MPI_IN_PLACE, &checked, 1, MPI_INT, MPI_MAX,
                             session.communicator());
+    if (result != MPI_SUCCESS) session.abort(result);
+  }
+  if (session.multiGpuEnabled()) {
+    const int result = MPI_Allreduce(MPI_IN_PLACE, &near, 1, MPI_INT, MPI_MAX,
+                                     session.communicator());
     if (result != MPI_SUCCESS) session.abort(result);
   }
   if (tolerances[0] < 0 || tolerances[1] < 0)
@@ -120,6 +150,20 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
   self_ = {-MU0 * calcNewellNxx({0, 0, 0}, cs),
            -MU0 * calcNewellNyy({0, 0, 0}, cs),
            -MU0 * calcNewellNzz({0, 0, 0}, cs)};
+  if (near) {
+    std::vector<real> kernel;
+    kernel.reserve(27 * 6);
+    for (int z = -1; z <= 1; ++z)
+      for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) {
+          const int3 offset{x, y, z};
+          kernel.insert(kernel.end(), {
+              -MU0 * calcNewellNxx(offset, cs), -MU0 * calcNewellNyy(offset, cs),
+              -MU0 * calcNewellNzz(offset, cs), -MU0 * calcNewellNxy(offset, cs),
+              -MU0 * calcNewellNxz(offset, cs), -MU0 * calcNewellNyz(offset, cs)});
+        }
+    nearKernel_ = GpuBuffer<real>(kernel);
+  }
 }
 
 void DemagExtrapolator::beginStep(double time) {
@@ -140,6 +184,7 @@ Field DemagExtrapolator::exact() {
 }
 
 Field DemagExtrapolator::eval(double time) {
+  const real* nearKernel = nearKernel_.get();
   if (firstStage_) {
     // One exact sample at the accepted starting state, never at trial states.
     auto& solver = magnet_->world()->timesolver();
@@ -170,7 +215,7 @@ Field DemagExtrapolator::eval(double time) {
     if (slab_.localCells > 0)
       cudaLaunch(slab_.localCells, k_saveDemagResidual, residual_[slot].get(),
                  field.cu(), magnet_->magnetization()->field().cu(),
-                 magnet_->msat.cu(), self_, slab_.firstCell, slab_.localCells);
+                 magnet_->msat.cu(), self_, nearKernel, slab_.firstCell, slab_.localCells);
     times_[slot] = startTime_;
     next_ = (next_ + 1) % 6;
     if (samples_ < 6) ++samples_;
@@ -194,7 +239,7 @@ Field DemagExtrapolator::eval(double time) {
   if (slab_.localCells > 0)
     cudaLaunch(slab_.localCells, k_predictDemag, field.cu(),
                magnet_->magnetization()->field().cu(), magnet_->msat.cu(),
-               self_, history, slab_.firstCell, slab_.localCells);
+               self_, nearKernel, history, slab_.firstCell, slab_.localCells);
   ++magnet_->world()->timesolver().demagStats.predicted;
   if (activeStepTimings) ++stepTimings().demagPredicted;
   stepTimings().demagPredict += checkpoint();

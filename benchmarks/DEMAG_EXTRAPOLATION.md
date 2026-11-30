@@ -57,6 +57,20 @@ ratio for that step. A ratio above one rejects the candidate. `demag-check`
 is inclusive of its exact/predicted evaluations, not an additional independent
 cost to add to the nested demag timings.
 
+## Experimental nearby-cell correction
+
+Pass `near=True` to `configure_demag_extrapolation`, or set
+`MUMAXPLUS_DEMAG_NEAR=1` for environment-controlled solvers. Both benchmark
+scripts accept `--near`. This precomputes the 27 Newell tensors and evaluates
+their contribution inside the residual-save and prediction kernels.
+Each source uses its own Ms; cells outside the grid or geometry contribute zero.
+History memory and the endpoint-check schedule are unchanged. Switching this
+setting restarts history. MPI ranks use the stencil if any rank requests it.
+
+Compare otherwise identical runs with and without `--near`, inspecting timings,
+retry counts, and magnetization errors. Accuracy improvements and speed depend
+on the problem and the cost of the stencil.
+
 ## Accuracy and regression coverage
 
 After building, run `bash benchmarks/check_demag_control.sh OUTPUT_DIRECTORY`.

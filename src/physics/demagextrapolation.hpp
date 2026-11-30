@@ -28,6 +28,7 @@ class DemagExtrapolator {
   GpuBuffer<real> checkBlocks_;
   bool localOnly_, firstStage_ = true;
   PhysicalSlab slab_;
+  GpuBuffer<real> nearKernel_;  // 27 symmetric tensors, six entries each.
   real3 self_;  // B_self = self_ * (Ms * m), component by component, in tesla.
   std::array<GpuBuffer<real>, 6> residual_;
   std::array<double, 6> times_{};

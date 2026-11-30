@@ -30,12 +30,13 @@ void wrap_timesolver(py::module& m) {
       .def_property("sensible_timestep_default", &TimeSolver::sensibleTimestepDefault,
                     &TimeSolver::setSensibleTimestepDefault)
       .def_property("upper_bound", &TimeSolver::upperBound, &TimeSolver::setUpperBound)
-      .def("configure_demag", &TimeSolver::configureDemag)
+      .def("configure_demag", &TimeSolver::configureDemag, py::arg("enabled"),
+           py::arg("checked"), py::arg("atol"), py::arg("rtol"), py::arg("near") = false)
       .def("invalidate_demag_history", &TimeSolver::invalidateDemagHistory)
       .def_property_readonly("demag_extrapolation", [](const TimeSolver& s) {
         const auto& v = s.demagSettings();
         return py::dict(py::arg("enabled") = v.enabled, py::arg("checked") = v.checked,
-                        py::arg("atol") = v.atol, py::arg("rtol") = v.rtol);
+                        py::arg("atol") = v.atol, py::arg("rtol") = v.rtol, py::arg("near") = v.near);
       })
       .def_property_readonly("demag_stats", [](const TimeSolver& s) {
         const auto& v = s.demagStats;

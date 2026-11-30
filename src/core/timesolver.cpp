@@ -35,22 +35,25 @@ void TimeSolver::readDemagEnvironment() {
   if (explicitDemagSettings_) return;
   const char* enabled = std::getenv("MUMAXPLUS_EXTRAPOLATE_DEMAG");
   const char* checked = std::getenv("MUMAXPLUS_DEMAG_CHECK");
+  const char* near = std::getenv("MUMAXPLUS_DEMAG_NEAR");
   updateDemagSettings({enabled && std::strcmp(enabled, "1") == 0,
                        !(checked && std::strcmp(checked, "0") == 0),
                        tolerance("MUMAXPLUS_DEMAG_ATOL", 1e-6),
-                       tolerance("MUMAXPLUS_DEMAG_RTOL", 1e-4)});
+                       tolerance("MUMAXPLUS_DEMAG_RTOL", 1e-4),
+                       near && std::strcmp(near, "1") == 0});
 }
 
-void TimeSolver::configureDemag(bool enabled, bool checked, double atol, double rtol) {
+void TimeSolver::configureDemag(bool enabled, bool checked, double atol, double rtol, bool near) {
   if (!std::isfinite(atol) || !std::isfinite(rtol) || atol < 0 || rtol < 0)
     throw std::invalid_argument("Demag tolerances must be finite and nonnegative");
-  updateDemagSettings({enabled, checked, atol, rtol});
+  updateDemagSettings({enabled, checked, atol, rtol, near});
   explicitDemagSettings_ = true;
 }
 
 void TimeSolver::updateDemagSettings(DemagSettings settings) {
   if (settings.enabled != demagSettings_.enabled || settings.checked != demagSettings_.checked ||
-      settings.atol != demagSettings_.atol || settings.rtol != demagSettings_.rtol)
+      settings.atol != demagSettings_.atol || settings.rtol != demagSettings_.rtol ||
+      settings.near != demagSettings_.near)
     invalidateDemagHistory();
   demagSettings_ = settings;
 }

@@ -12,6 +12,7 @@
 struct DemagSettings {
   bool enabled = false, checked = true;
   double atol = 1e-6, rtol = 1e-4;
+  bool near = false;
 };
 
 struct DemagStats {
@@ -51,7 +52,7 @@ class TimeSolver {
   bool hasAdaptiveTimeStep() const { return !fixedTimeStep_; }
   bool allowsDemagExtrapolation() const { return advancing_ && !postStep_; }
 
-  void configureDemag(bool enabled, bool checked, double atol, double rtol);
+  void configureDemag(bool enabled, bool checked, double atol, double rtol, bool near = false);
   const DemagSettings& demagSettings() const { return demagSettings_; }
   DemagStats demagStats;
   void invalidateDemagHistory() { ++demagRevision_; }

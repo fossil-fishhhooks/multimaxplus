@@ -41,7 +41,7 @@ def worker(args):
     os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
     world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm)
     solver.configure_demag_extrapolation(enabled, checked=args.worker != "unchecked2",
-                                         atol=args.atol, rtol=args.rtol)
+                                         atol=args.atol, rtol=args.rtol, near=args.near)
     solver.timestep = args.dt_ps * 1e-12
     driver = Driver()
     solver.steps(6)
@@ -92,6 +92,7 @@ def main():
     parser.add_argument("--case", choices=CASES, default="relaxation")
     parser.add_argument("--cellsize-nm", type=float, default=2.0)
     parser.add_argument("--atol", type=float, default=1e-6)
+    parser.add_argument("--near", action="store_true", help="Use the exact 3x3x3 demag correction")
     parser.add_argument("--rtol", type=float, default=1e-4)
     parser.add_argument("--steps", type=int, default=200)
     parser.add_argument("--warmup", type=int, default=10)
@@ -116,7 +117,7 @@ def main():
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
     write_json(args.output / "settings.json", dict(
-        dt_ps=args.dt_ps, atol=args.atol, rtol=args.rtol, case=args.case, cellsize_nm=args.cellsize_nm, steps=args.steps, warmup=args.warmup, batches=args.batches,
+        dt_ps=args.dt_ps, atol=args.atol, rtol=args.rtol, near=args.near, case=args.case, cellsize_nm=args.cellsize_nm, steps=args.steps, warmup=args.warmup, batches=args.batches,
         sizes=args.sizes, build_dir=str(args.build_dir),
         timing="single-host rank span; steady state after probe and warmup",
     ))
@@ -133,6 +134,8 @@ def main():
                        "--warmup", str(args.warmup), "--batches", str(args.batches),
                        "--case", args.case, "--cellsize-nm", str(args.cellsize_nm),
                        "--atol", str(args.atol), "--rtol", str(args.rtol)]
+            if args.near:
+                command.append("--near")
             if ranks > 1:
                 command.append("--multigpu")
                 command = [args.mpirun, "--allow-run-as-root", "--bind-to", "none", "-n", str(ranks)] + command

@@ -125,13 +125,13 @@ def make_case(shape, case="relaxation", cellsize_nm=2.0):
     return world, magnet, solver
 
 
-def check_lifecycle():
+def check_lifecycle(near=False):
     # Fixed dt and loose field tolerance isolate cache lifecycle from rejection.
     def setup():
         world, magnet, solver = make_case((8, 6, 4))
         solver.timestep = 0.05e-12
-        solver.configure_demag_extrapolation(atol=1.0)
-        assert solver.demag_extrapolation == dict(enabled=True, checked=True, atol=1., rtol=1e-4)
+        solver.configure_demag_extrapolation(atol=1.0, near=near)
+        assert solver.demag_extrapolation == dict(enabled=True, checked=True, atol=1., rtol=1e-4, near=near)
         return world, magnet, solver
 
     world, magnet, solver = setup()
@@ -194,6 +194,7 @@ def main():
     parser.add_argument("--cellsize-nm", type=float, default=2.0)
     parser.add_argument("--atol", type=float, default=1e-6, help="Absolute B-field check tolerance in tesla")
     parser.add_argument("--rtol", type=float, default=1e-4, help="Relative B-field check tolerance")
+    parser.add_argument("--near", action="store_true", help="Use the exact 3x3x3 demag correction")
     parser.add_argument("--unchecked", action="store_true", help="Compare against the original unchecked predictor")
     parser.add_argument("--expect-retry", action="store_true", help="Require retry coverage (use with zero tolerances)")
     parser.add_argument("--max-error", type=float, help="Optional maximum vector-error limit against the fine reference")
@@ -211,6 +212,7 @@ def main():
         parser.error("Tolerances must be finite and nonnegative; cellsize must be positive")
     if args.expect_retry and args.unchecked:
         parser.error("--expect-retry requires checks")
+    os.environ["MUMAXPLUS_DEMAG_NEAR"] = str(int(args.near))
     os.environ["MUMAXPLUS_DEMAG_CHECK"] = "0" if args.unchecked else "1"
     os.environ["MUMAXPLUS_DEMAG_ATOL"] = str(args.atol)
     os.environ["MUMAXPLUS_DEMAG_RTOL"] = str(args.rtol)
@@ -240,14 +242,14 @@ def main():
                         aex=13e-12, case=args.case,
                         bias={"reversal": (-0.15, 0.03, 0.005), "domain_wall": (0.02, 0.003, 0), "spin_wave": (0.1, 0, 0)}.get(args.case, (-0.0246, 0.0043, 0.002)),
                         max_error=args.max_error, checked=not args.unchecked,
-                        atol=args.atol, rtol=args.rtol,
+                        atol=args.atol, rtol=args.rtol, near=args.near,
                         materials="two materials" if args.case == "material" else "uniform",
                         alpha=0.005 if args.case == "spin_wave" else (0.03 if args.case == "material" else 0.1))
         (args.output / "settings.json").write_text(json.dumps(metadata, indent=2) + "\n")
         print(f"Snapshots and errors: {args.output}", flush=True)
     if args.lifecycle:
         os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
-        check_lifecycle()
+        check_lifecycle(args.near)
         os.environ["MUMAXPLUS_PROFILE_STEPS"] = "1"
         print(f"rank={rank} history lifecycle: PASS", flush=True)
     rows = []
