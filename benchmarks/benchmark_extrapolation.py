@@ -15,18 +15,20 @@ import subprocess
 import sys
 import time
 
-from benchmark_suite import Driver, label, shape_arg, write_json
+from benchmark_suite import Driver, label, shape_arg, write_json, sha256, command_output
 from demag_extrapolation import CASES, make_case
 
 
-MODES = {"normal": (1, False), "exact2": (2, False), "unchecked2": (2, True), "extrapolated2": (2, True)}
+MODES = {"original": (1, False), "normal": (1, False), "exact2": (2, False), "unchecked2": (2, True), "extrapolated2": (2, True)}
 
 
 def worker(args):
     import numpy as np
 
     root = Path(__file__).resolve().parents[1]
-    build = (root / args.build_dir).resolve()
+    if args.worker == "original":
+        root = args.original_repo.resolve()
+    build = (root / (args.original_build_dir if args.worker == "original" else args.build_dir)).resolve()
     sys.path[:0] = [str(root), str(build / "src/bindings")]
     from mumaxplus import _cpp
 
@@ -39,34 +41,36 @@ def worker(args):
     os.environ["MUMAXPLUS_PRUNE_DEMAG"] = "1"
     os.environ["MUMAXPLUS_LOCAL_RK"] = "1"
     os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
-    world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm)
-    solver.configure_demag_extrapolation(enabled, checked=args.worker != "unchecked2",
-                                         atol=args.atol, rtol=args.rtol, near=args.near)
+    world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm, args.initial_state)
+    if args.worker != "original":
+        solver.configure_demag_extrapolation(enabled, checked=args.worker != "unchecked2",
+                                             atol=args.atol, rtol=args.rtol, near=args.near)
     solver.timestep = args.dt_ps * 1e-12
     driver = Driver()
     solver.steps(6)
-    stats = solver.demag_stats
+    stats = solver.demag_stats if args.worker != "original" else dict(exact=0, predicted=0, checks=0, retries=0, reused=0)
     exact, predicted = stats["exact"], stats["predicted"]
     expected = 36 + 6 * stats["retries"] + 2 * stats["checks"]
     if (enabled and (predicted == 0 or exact + predicted + stats["reused"] != expected or
-                     (args.worker == "extrapolated2" and stats["checks"] == 0))) or (not enabled and (predicted or exact != 36)):
+                     (args.worker == "extrapolated2" and stats["checks"] == 0))) or (not enabled and args.worker != "original" and (predicted or exact != 36)):
         raise RuntimeError(f"Activation mismatch: exact/predicted={exact}/{predicted}")
     solver.steps(args.warmup)
     driver.sync()
     intervals = []
     counts = []
     for _ in range(args.batches):
-        before = solver.demag_stats
+        before = solver.demag_stats if args.worker != "original" else {}
         start = time.perf_counter_ns()
         solver.steps(args.steps)
         driver.sync()
         intervals.append((start, time.perf_counter_ns()))
-        counts.append({k: v - before[k] for k, v in solver.demag_stats.items()})
+        counts.append({k: v - before[k] for k, v in solver.demag_stats.items()} if before else
+                      dict(exact=None, predicted=None, checks=None, retries=None, reused=None))
     mean = np.asarray(magnet.magnetization.average(), dtype=float)
     if not np.isfinite(mean).all():
         raise RuntimeError("Nonfinite final magnetization")
     write_json(args.output / f"rank-{rank}.json", dict(
-        rank=rank, mode=args.worker, backend=str(_cpp.__file__),
+        rank=rank, mode=args.worker, backend=str(_cpp.__file__), backend_sha256=sha256(Path(_cpp.__file__)),
         counts=counts, intervals=intervals, mean_m=mean.tolist(), final_time_s=solver.time,
         probe_exact=exact, probe_predicted=predicted, probe_checks=stats["checks"], probe_retries=stats["retries"],
     ))
@@ -87,8 +91,12 @@ def batch_times(records, steps):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, default=Path("build-a100"))
+    parser.add_argument("--original-repo", type=Path)
+    parser.add_argument("--original-build-dir", type=Path, default=Path("build"))
+    parser.add_argument("--initial-state", type=Path)
     parser.add_argument("--sizes", type=shape_arg, nargs="+", default=[(512, 512, 32), (1024, 1024, 32)])
     parser.add_argument("--dt-ps", type=float, default=0.1)
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
     parser.add_argument("--case", choices=CASES, default="relaxation")
     parser.add_argument("--cellsize-nm", type=float, default=2.0)
     parser.add_argument("--atol", type=float, default=1e-6)
@@ -109,6 +117,10 @@ def main():
         parser.error("dt must be finite and positive")
     if not (0 <= args.atol < float("inf") and 0 <= args.rtol < float("inf") and 0 < args.cellsize_nm < float("inf")):
         parser.error("Invalid tolerances or cellsize")
+    if args.case.startswith("standard4") and not args.initial_state:
+        parser.error("Standard Problem 4 requires --initial-state")
+    if args.initial_state:
+        args.initial_state = args.initial_state.resolve()
     if args.worker:
         worker(args)
         return
@@ -118,13 +130,21 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     write_json(args.output / "settings.json", dict(
         dt_ps=args.dt_ps, atol=args.atol, rtol=args.rtol, near=args.near, case=args.case, cellsize_nm=args.cellsize_nm, steps=args.steps, warmup=args.warmup, batches=args.batches,
-        sizes=args.sizes, build_dir=str(args.build_dir),
+        sizes=args.sizes, build_dir=str(args.build_dir), initial_state=str(args.initial_state),
+        original_repo=str(args.original_repo), original_build_dir=str(args.original_build_dir),
+        initial_sha256=sha256(args.initial_state) if args.initial_state else None,
+        revision=command_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parents[1]),
+        original_revision=command_output(["git", "rev-parse", "HEAD"], cwd=args.original_repo) if args.original_repo else None,
+        gpu=command_output(["nvidia-smi", "--query-gpu=name,uuid,driver_version", "--format=csv,noheader"]),
         timing="single-host rank span; steady state after probe and warmup",
     ))
     rows = []
     for grid in args.sizes:
         medians = {}
-        for mode, (ranks, _) in MODES.items():
+        for mode in args.modes:
+            ranks, _ = MODES[mode]
+            if mode == "original" and not args.original_repo:
+                continue
             job = args.output / label(grid) / mode
             job.mkdir(parents=True)
             command = [sys.executable, str(Path(__file__).resolve()),
@@ -134,6 +154,11 @@ def main():
                        "--warmup", str(args.warmup), "--batches", str(args.batches),
                        "--case", args.case, "--cellsize-nm", str(args.cellsize_nm),
                        "--atol", str(args.atol), "--rtol", str(args.rtol)]
+            if args.initial_state:
+                command += ["--initial-state", str(args.initial_state)]
+            if args.original_repo:
+                command += ["--original-repo", str(args.original_repo.resolve()),
+                            "--original-build-dir", str(args.original_build_dir)]
             if args.near:
                 command.append("--near")
             if ranks > 1:
@@ -160,9 +185,10 @@ def main():
                 writer.writerows(rows)
             print(f"  median {median:.4f} ms/step; batches=" +
                   ", ".join(f"{v:.4f}" for v in intervals), flush=True)
-        print(f"{label(grid)}: extrapolation benefit on 2 GPUs "
-              f"{medians['exact2'] / medians['extrapolated2']:.2f}x; "
-              f"versus exact 1 GPU {medians['normal'] / medians['extrapolated2']:.2f}x", flush=True)
+        if {"exact2", "extrapolated2", "normal"} <= medians.keys():
+            print(f"{label(grid)}: extrapolation benefit on 2 GPUs "
+                  f"{medians['exact2'] / medians['extrapolated2']:.2f}x; "
+                  f"versus exact 1 GPU {medians['normal'] / medians['extrapolated2']:.2f}x", flush=True)
     print(f"Results: {args.output / 'timings.csv'}")
 
 

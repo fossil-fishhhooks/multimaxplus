@@ -8,6 +8,7 @@ predictor history. No post-step callbacks or solver implementation changes.
 """
 
 import argparse
+import hashlib
 import csv
 import json
 import os
@@ -54,15 +55,16 @@ def advance(solver, count, details=False):
 
 
 
-CASES = ("relaxation", "reversal", "domain_wall", "spin_wave", "material", "shaped", "anisotropy_dmi", "dynamic_bias")
+CASES = ("relaxation", "reversal", "domain_wall", "spin_wave", "material", "shaped", "anisotropy_dmi", "dynamic_bias", "standard4a", "standard4b")
 
 
-def make_case(shape, case="relaxation", cellsize_nm=2.0):
-    """Construct a deterministic supported FM; no callbacks or time-dependent terms."""
+def make_case(shape, case="relaxation", cellsize_nm=2.0, initial_state=None):
+    """Construct a model, with a shared relaxed state for Standard Problem 4."""
     from mumaxplus import Ferromagnet, Grid, World
 
     nx, ny, nz = shape
-    cellsize = (cellsize_nm * 1e-9,) * 3
+    standard = case.startswith("standard4")
+    cellsize = (500e-9 / nx, 125e-9 / ny, 3e-9 / nz) if standard else (cellsize_nm * 1e-9,) * 3
     world = World(cellsize)
     geometry = None
     if case == "shaped":
@@ -118,7 +120,22 @@ def make_case(shape, case="relaxation", cellsize_nm=2.0):
         magnet.bias_magnetic_field = bias_field
         magnet.bias_magnetic_field.add_time_term(
             lambda t: (0, 0.01 * np.sin(2 * np.pi * t / 20e-12), 0))
-    magnet.magnetization = initial
+    if standard:
+        magnet.alpha = 0.02
+        magnet.gamma = 2.211e5 / (4 * np.pi * 1e-7)
+        magnet.bias_magnetic_field = (0, 0, 0)
+        if initial_state is None:
+            # Preparation only, matching the repository's standard-problem example.
+            magnet.magnetization = (1, 0.1, 0)
+            magnet.minimize()
+        else:
+            state = np.load(initial_state, allow_pickle=False)
+            if state.shape != (3, nz, ny, nx) or not np.isfinite(state).all():
+                raise ValueError("Initial state has invalid shape or values")
+            magnet.magnetization = state
+        magnet.bias_magnetic_field = (-0.0246, 0.0043, 0) if case == "standard4a" else (-0.0355, -0.0063, 0)
+    else:
+        magnet.magnetization = initial
     solver = world.timesolver
     solver.set_method("Fehlberg")
     solver.adaptive_timestep = False
@@ -185,6 +202,8 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--build-dir", default="build-a100")
+    parser.add_argument("--initial-state", type=Path, help="Shared relaxed SP4 state (.npy)")
+    parser.add_argument("--prepare-sp4", type=Path, help="Minimize and save an SP4 initial state, then exit")
     parser.add_argument("--lifecycle", action="store_true", help="Also check history reuse and invalidation")
     parser.add_argument("--multigpu", action="store_true")
     parser.add_argument("--case", choices=CASES, default="relaxation")
@@ -230,21 +249,32 @@ def main():
 
     if not Path(_cpp.__file__).resolve().is_relative_to(build.resolve()):
         raise RuntimeError(f"Wrong backend: {_cpp.__file__}")
+    if args.prepare_sp4:
+        if args.multigpu:
+            parser.error("Prepare the shared initial state on one GPU")
+        world, magnet, solver = make_case(args.grid, "standard4a")
+        args.prepare_sp4.parent.mkdir(parents=True, exist_ok=True)
+        np.save(args.prepare_sp4, magnet.magnetization.eval())
+        print(f"Saved shared relaxed SP4 initial state: {args.prepare_sp4}")
+        return
+    if args.case.startswith("standard4") and not args.initial_state:
+        parser.error("Standard Problem 4 requires --initial-state from --prepare-sp4")
     os.environ["MUMAXPLUS_PROFILE_STEPS"] = "1"
     nx, ny, nz = args.grid
     geometry = np.ones((nz, ny, nx), dtype=bool)
-    cellsize = (args.cellsize_nm * 1e-9,) * 3
+    cellsize = (500e-9 / nx, 125e-9 / ny, 3e-9 / nz) if args.case.startswith("standard4") else (args.cellsize_nm * 1e-9,) * 3
     if rank == 0:
         args.output.mkdir(parents=True, exist_ok=True)
         metadata = dict(grid=args.grid, cellsize=cellsize, times_ps=args.times_ps,
                         base_dt_ps=args.dt_ps, multigpu=args.multigpu,
                         backend=str(_cpp.__file__), method="Fehlberg", msat=8e5,
-                        aex=13e-12, case=args.case,
-                        bias={"reversal": (-0.15, 0.03, 0.005), "domain_wall": (0.02, 0.003, 0), "spin_wave": (0.1, 0, 0)}.get(args.case, (-0.0246, 0.0043, 0.002)),
+                        aex=13e-12, case=args.case, initial_state=str(args.initial_state),
+                        initial_sha256=hashlib.sha256(args.initial_state.read_bytes()).hexdigest() if args.initial_state else None,
+                        bias={"standard4a": (-0.0246, 0.0043, 0), "standard4b": (-0.0355, -0.0063, 0), "reversal": (-0.15, 0.03, 0.005), "domain_wall": (0.02, 0.003, 0), "spin_wave": (0.1, 0, 0)}.get(args.case, (-0.0246, 0.0043, 0.002)),
                         max_error=args.max_error, checked=not args.unchecked,
                         atol=args.atol, rtol=args.rtol, near=args.near,
                         materials="two materials" if args.case == "material" else "uniform",
-                        alpha=0.005 if args.case == "spin_wave" else (0.03 if args.case == "material" else 0.1))
+                        alpha=0.02 if args.case.startswith("standard4") else 0.005 if args.case == "spin_wave" else (0.03 if args.case == "material" else 0.1))
         (args.output / "settings.json").write_text(json.dumps(metadata, indent=2) + "\n")
         print(f"Snapshots and errors: {args.output}", flush=True)
     if args.lifecycle:
@@ -262,7 +292,7 @@ def main():
                                  ("extrapolated", 2), ("extrapolated", 1)]:
             enabled = mode == "extrapolated"
             os.environ["MUMAXPLUS_EXTRAPOLATE_DEMAG"] = str(int(enabled))
-            world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm)
+            world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm, args.initial_state)
             solver.timestep = args.dt_ps * 1e-12 / refinement
             count = round(time_ps / args.dt_ps) * refinement
             stats = advance(solver, count, details=True)

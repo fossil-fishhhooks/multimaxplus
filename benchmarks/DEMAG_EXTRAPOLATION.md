@@ -88,6 +88,35 @@ Individual accuracy runs accept `--case`, `--cellsize-nm`, `--atol`, `--rtol`,
 magnetization difference against the finest exact reference. The zero-tolerance
 case tests fallback even when ordinary single-precision rounding sets the floor.
 
+## Final collection and Standard Problem 4
+
+Run `bash benchmarks/collect_final.sh OUTPUT /workspace/mumaxplus-original`
+from the configured SDK environment after building both checkouts.
+It prepares one shared relaxed state using the repository's SP4 initialization,
+then uses that state for all implementations and both applied fields.
+The 128×32×1 grid represents a 500×125×3 nm film, Ms=800 kA/m,
+A=13 pJ/m, alpha=0.02, and gamma=2.211e5/mu0.
+Specification: https://www.ctcms.nist.gov/~rdm/std4/spec4.html
+
+Accuracy uses exact references at dt/4 and dt/2 and sampled states at 100 ps
+and 1 ns. A provisional maximum magnetization vector-error limit of 1e-4
+is enforced against dt/4. Inspect convergence too; this is an internal solver
+comparison starting from an S-state prepared as in the existing example.
+Published NIST reference trajectories are not part of this comparison.
+Timing additionally includes an upstream one-GPU build. Upstream counters are
+unavailable and appear empty. Setup, minimization, and state downloads are
+excluded from per-step timings. Batches continue along one trajectory.
+Large 512×512×32 and 1024×1024×32 runs retain the synthetic relaxation model.
+
+The collection is archived as OUTPUT.tar.gz. Extract it locally and run
+`python docs/diagrams/plots/make_plots.py EXTRACTED_DIRECTORY` to replace
+the runtime/speedup figures and add a standard-problem accuracy figure plus a source table.
+The user-facing collection includes upstream, exact one/two GPU execution, and
+checked extrapolation. Experimental nearby-cell runs and unchecked prediction
+are excluded from these figures.
+Existing local-RK and breakdown figures remain historical until new profiling
+data are collected for them.
+
 ## Performance
 
 Run `python benchmarks/benchmark_extrapolation.py --output OUTPUT_DIRECTORY`
