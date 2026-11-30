@@ -214,6 +214,7 @@ def main():
     parser.add_argument("--atol", type=float, default=1e-6, help="Absolute B-field check tolerance in tesla")
     parser.add_argument("--rtol", type=float, default=1e-4, help="Relative B-field check tolerance")
     parser.add_argument("--near", action="store_true", help="Use the exact 3x3x3 demag correction")
+    parser.add_argument("--exact-only", action="store_true", help="Run the three exact timestep refinements only")
     parser.add_argument("--unchecked", action="store_true", help="Compare against the original unchecked predictor")
     parser.add_argument("--expect-retry", action="store_true", help="Require retry coverage (use with zero tolerances)")
     parser.add_argument("--max-error", type=float, help="Optional maximum vector-error limit against the fine reference")
@@ -229,6 +230,8 @@ def main():
             parser.error("Each time must be an integer multiple of dt and at least six steps")
     if any(not np.isfinite(v) or v < 0 for v in (args.atol, args.rtol)) or not (0 < args.cellsize_nm < float("inf")):
         parser.error("Tolerances must be finite and nonnegative; cellsize must be positive")
+    if args.expect_retry and args.exact_only:
+        parser.error("--expect-retry requires extrapolation")
     if args.expect_retry and args.unchecked:
         parser.error("--expect-retry requires checks")
     os.environ["MUMAXPLUS_DEMAG_NEAR"] = str(int(args.near))
@@ -245,7 +248,7 @@ def main():
     if not build.is_absolute():
         build = root / build
     sys.path[:0] = [str(root), str(build / "src/bindings")]
-    from mumaxplus import _cpp
+    from mumaxplus import _cpp, FP_PRECISION
 
     if not Path(_cpp.__file__).resolve().is_relative_to(build.resolve()):
         raise RuntimeError(f"Wrong backend: {_cpp.__file__}")
@@ -267,7 +270,7 @@ def main():
         args.output.mkdir(parents=True, exist_ok=True)
         metadata = dict(grid=args.grid, cellsize=cellsize, times_ps=args.times_ps,
                         base_dt_ps=args.dt_ps, multigpu=args.multigpu,
-                        backend=str(_cpp.__file__), method="Fehlberg", msat=8e5,
+                        backend=str(_cpp.__file__), precision=FP_PRECISION, exact_only=args.exact_only, method="Fehlberg", msat=8e5,
                         aex=13e-12, case=args.case, initial_state=str(args.initial_state),
                         initial_sha256=hashlib.sha256(args.initial_state.read_bytes()).hexdigest() if args.initial_state else None,
                         bias={"standard4a": (-0.0246, 0.0043, 0), "standard4b": (-0.0355, -0.0063, 0), "reversal": (-0.15, 0.03, 0.005), "domain_wall": (0.02, 0.003, 0), "spin_wave": (0.1, 0, 0)}.get(args.case, (-0.0246, 0.0043, 0.002)),
@@ -291,6 +294,8 @@ def main():
         for mode, refinement in [("exact", 4), ("exact", 2), ("exact", 1),
                                  ("extrapolated", 2), ("extrapolated", 1)]:
             enabled = mode == "extrapolated"
+            if enabled and args.exact_only:
+                continue
             os.environ["MUMAXPLUS_EXTRAPOLATE_DEMAG"] = str(int(enabled))
             world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm, args.initial_state)
             solver.timestep = args.dt_ps * 1e-12 / refinement

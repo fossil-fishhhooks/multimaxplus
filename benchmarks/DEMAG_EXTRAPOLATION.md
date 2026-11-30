@@ -103,7 +103,11 @@ and 1 ns. A provisional maximum magnetization vector-error limit of 1e-4
 is enforced against dt/4. Inspect convergence too; this is an internal solver
 comparison starting from an S-state prepared as in the existing example.
 Published NIST reference trajectories are not part of this comparison.
-Timing additionally includes an upstream one-GPU build. Upstream counters are
+Performance collection runs after accuracy validation and includes an
+upstream one-GPU build on the large 3D workloads. SP4 contributes accuracy results to the public figures.
+A failed SP4 accuracy check is recorded in validation.txt; independent jobs
+continue and diagnostic data are archived. Any failed accuracy check stops
+performance collection and returns a nonzero exit code. The threshold remains 1e-4. Upstream counters are
 unavailable and appear empty. Setup, minimization, and state downloads are
 excluded from per-step timings. Batches continue along one trajectory.
 Large 512×512×32 and 1024×1024×32 runs retain the synthetic relaxation model.
@@ -116,6 +120,16 @@ checked extrapolation. Experimental nearby-cell runs and unchecked prediction
 are excluded from these figures.
 Existing local-RK and breakdown figures remain historical until new profiling
 data are collected for them.
+
+## Investigating a reference discrepancy
+
+Use `--exact-only --dt-ps 0.05 --times-ps 1000` with the same shared initial
+state to test exact dt=0.0125, 0.025, and 0.05 ps. Repeat on one and two GPUs.
+Compare saved states with `python benchmarks/compare_snapshots.py DIR [DIR ...]`.
+The report compares all states at matching endpoints and checks grid, cell size,
+geometry, model and initial-state identity before reporting vector errors.
+It also reports magnetization normalization error and worst-error cell indices.
+A finer timestep is a candidate reference until convergence is demonstrated.
 
 ## Performance
 

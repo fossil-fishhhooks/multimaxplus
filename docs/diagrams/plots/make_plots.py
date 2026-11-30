@@ -70,10 +70,16 @@ def main():
     parser.add_argument("data", type=Path)
     parser.add_argument("output", type=Path, nargs="?", default=Path(__file__).resolve().parent)
     args = parser.parse_args()
-    timing = datasets(args.data, "timings.csv")
+    timing = [(p, s, rows) for p, s, rows in datasets(args.data, "timings.csv")
+              if not s["case"].startswith("standard4")]
     accuracy = datasets(args.data, "errors.csv")
+    for path, settings, rows in accuracy:
+        limit = settings.get("max_error")
+        if limit is not None and any(float(row["max_error"]) > limit
+                                     for row in rows if row["comparison"] == "fine_reference"):
+            parser.error(f"Accuracy validation failed in {path}; resolve it before generating performance plots")
     if not timing:
-        parser.error("Need timing CSVs with their settings.json files")
+        parser.error("Need performance timing CSVs with their settings.json files")
     args.output.mkdir(parents=True, exist_ok=True)
     plt.rcParams.update({"font.family": "DejaVu Sans", "svg.fonttype": "none"})
     panels, export = [], []
