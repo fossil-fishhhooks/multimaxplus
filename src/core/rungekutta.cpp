@@ -1,9 +1,14 @@
 #include "rungekutta.hpp"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 #include <iostream>
 #include <sstream>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
+#include <stdexcept>
 
 #include "butchertableau.hpp"
 #include "datatypes.hpp"
@@ -19,9 +24,37 @@
 #include "cudaerror.hpp"
 #include <mpi.h>
 #include "slabops.hpp"
+#include "demag.hpp"
+#include "ferromagnet.hpp"
+
+// Untimed, single-GPU stage capture for benchmarks/capture_demag.py.
+static void captureDemagStage(const DynamicEquation& eq, int stage) {
+  const char* directory = std::getenv("MUMAXPLUS_CAPTURE_DEMAG");
+  if (!directory || !*directory) return;
+  const auto* rhs = dynamic_cast<const FM_FieldQuantity*>(eq.rhs.get());
+  if (!rhs || !canExtrapolateDemag(eq))
+    throw std::invalid_argument("Demag capture requires a deterministic ordinary ferromagnet without PBC.");
+  const auto* magnet = rhs->source();
+  const auto& solver = magnet->world()->timesolver();
+  if (magnet->world()->session().multiGpuEnabled() || solver.hasAdaptiveTimeStep() ||
+      solver.demagSettings().enabled || solver.equations().size() != 1)
+    throw std::invalid_argument("Demag capture requires one magnet, one GPU, fixed dt and exact demag.");
+  static size_t index = 0;
+  std::ostringstream path;
+  path << directory << "/stage-" << std::setfill('0') << std::setw(6) << index++ << ".bin";
+  std::ofstream file(path.str(), std::ios::binary);
+  const double header[] = {solver.time(), double(stage)};
+  file.write(reinterpret_cast<const char*>(header), sizeof(header));
+  const auto m = magnet->magnetization()->field().getData();
+  const auto field = evalDemagField(magnet).getData();
+  file.write(reinterpret_cast<const char*>(m.data()), m.size() * sizeof(real));
+  file.write(reinterpret_cast<const char*>(field.data()), field.size() * sizeof(real));
+  file.close();
+  if (!file) throw std::runtime_error("Could not write demag stage capture: " + path.str());
+}
 
 RungeKuttaStepper::RungeKuttaStepper(TimeSolver* solver, RKmethod method)
-    : butcher_(ButcherTableau::get(method)),
+    : butcher_(ButcherTableau::get(method)), method_(method),
       finalWeightsGpu_(butcher_.weights1) {
   setParentTimeSolver(solver);
   stageWeightsGpu_.reserve(butcher_.rkMatrix.size());
@@ -55,6 +88,30 @@ void RungeKuttaStepper::step() {
     if (result != MPI_SUCCESS) session.abort(result);
   }
 
+  const bool eligible = solver_->demagSettings().enabled &&
+      solver_->allowsDemagExtrapolation() && !solver_->hasAdaptiveTimeStep() &&
+      solver_->equations().size() == 1 && method_ == RKmethod::FEHLBERG &&
+      canExtrapolateDemag(solver_->equations().front());
+  // An edit or layout change on any rank re-primes the predictor on every rank.
+  int vote[] = {eligible, demagPredictor_ && historyRevision_ == solver_->demagRevision() &&
+                          localRk == historyLocal_};
+  if (session.multiGpuEnabled()) {
+    int result = MPI_Allreduce(MPI_IN_PLACE, vote, 2, MPI_INT, MPI_MIN,
+                               session.communicator());
+    if (result != MPI_SUCCESS) session.abort(result);
+  }
+  if (!vote[0]) resetDemagHistory();
+  else {
+    if (!vote[1]) {
+      resetDemagHistory();
+      historyRevision_ = solver_->demagRevision();
+      historyLocal_ = localRk;
+      const auto* rhs = static_cast<const FM_FieldQuantity*>(solver_->equations().front().rhs.get());
+      demagPredictor_ = std::make_unique<DemagExtrapolator>(rhs->source(), localRk != 0);
+    }
+    demagPredictor_->beginStep(solver_->time());
+  }
+
   // construct a Runge Kutta stage executor for every equation
   std::vector<RungeKuttaStepper::RungeKuttaStageExecutor> equations;
   for (auto eq : solver_->equations())
@@ -69,7 +126,7 @@ void RungeKuttaStepper::step() {
     if (result != MPI_SUCCESS) session.abort(result);
     solver_->setTimeStep(dt);
   }
-  real t0 = solver_->time();
+  double t0 = solver_->time();
 
   bool success = false;
   while (!success) {
@@ -91,6 +148,16 @@ void RungeKuttaStepper::step() {
     solver_->setTime(t0 + dt);
     for (auto& eq : equations)
       eq.setFinalX();
+
+    if (demagPredictor_ && !demagPredictor_->checkStep(solver_->time())) {
+      for (auto& eq : equations) eq.resetX();
+      solver_->setTime(t0);
+      demagPredictor_->retryExact();
+      historyRevision_ = solver_->demagRevision();
+      ++solver_->demagStats.retries;
+      ++timings.demagRetries;
+      continue;
+    }
 
     // nothing more to do if time step is fixed
     if (!solver_->hasAdaptiveTimeStep())
@@ -146,6 +213,15 @@ void RungeKuttaStepper::step() {
          << " demag-multiply=" << timings.demagMultiply
          << " demag-inverse=" << timings.demagInverse
          << " demag-crop=" << timings.demagCrop << " demag-gather=" << timings.demagGather
+         << " demag-exact=" << timings.demagExact
+         << " demag-reused=" << timings.demagReused
+         << " demag-predicted=" << timings.demagPredicted
+         << " demag-history=" << timings.demagHistory
+         << " demag-predict=" << timings.demagPredict
+         << " demag-checks=" << timings.demagChecks
+         << " demag-retries=" << timings.demagRetries
+         << " demag-check-ratio=" << timings.demagCheckRatio
+         << " demag-check=" << timings.demagCheck
          << " external=" << timings.external << " other-fields=" << timings.otherFields
          << " field-add=" << timings.fieldAdd << " llg=" << timings.llg
          << " error=" << timings.error << " ms\n";
@@ -176,7 +252,10 @@ RungeKuttaStepper::RungeKuttaStageExecutor::RungeKuttaStageExecutor(
 }
 
 void RungeKuttaStepper::RungeKuttaStageExecutor::setStageK(int stage) {
-  k[stage] = localMagnet_ ? evalLocalTorque(eq_) : eq_.rhs->eval();
+  captureDemagStage(eq_, stage);
+  if (stepper.demagPredictor_)
+    k[stage] = evalRkTorque(eq_, localMagnet_ != nullptr, stepper.demagPredictor_.get());
+  else k[stage] = localMagnet_ ? evalLocalTorque(eq_) : eq_.rhs->eval();
 
   auto dt = stepper.solver_->timestep();
   if (noise)
@@ -218,7 +297,9 @@ void RungeKuttaStepper::RungeKuttaStageExecutor::gatherStage() const {
 }
 
 void RungeKuttaStepper::RungeKuttaStageExecutor::resetX() {
-  x = x0;
+  // Predictor rollback restores the already-normalized saved bits exactly.
+  if (stepper.demagPredictor_) x.Variable::set(x0);
+  else x = x0;
 }
 
 real RungeKuttaStepper::RungeKuttaStageExecutor::getError() const {

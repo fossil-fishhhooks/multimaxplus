@@ -95,6 +95,30 @@ class TimeSolver:
             if self.timestep == 0.0 or self.timestep > sensible_dt:
                 self.timestep = sensible_dt
 
+    def configure_demag_extrapolation(self, enabled=True, *, atol=1e-6, rtol=1e-4, checked=True, near=False):
+        """Configure fixed-step demag prediction for this solver, overriding environment settings.
+
+        The endpoint check uses an absolute field tolerance in tesla plus a relative
+        tolerance times the maximum exact field magnitude. Unsupported cases use exact fields.
+        With near=True, a 3x3x3 Newell stencil is evaluated at each predicted stage,
+        and only the remaining field is extrapolated.
+        """
+        self._impl.configure_demag(enabled, checked, atol, rtol, near)
+
+    @property
+    def demag_extrapolation(self):
+        """Most recently configured or loaded predictor settings for this solver on this rank."""
+        return self._impl.demag_extrapolation
+
+    @property
+    def demag_stats(self):
+        """Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused check fields during steps."""
+        return self._impl.demag_stats
+
+    def invalidate_demag_history(self):
+        """Restart predictor warmup, e.g. after editing data captured by a time-dependent function."""
+        self._impl.invalidate_demag_history()
+
     def set_method(self, method_name):
         """Set the Runga Kutta method used by the time solver.
 

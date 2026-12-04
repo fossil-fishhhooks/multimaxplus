@@ -1,0 +1,156 @@
+{
+  "input": "/home/arin/Documents/Codex/2026-11-20/do-x20/work/validated-double/validated-double",
+  "timing": [
+    "timing/timings.csv"
+  ],
+  "accuracy": [
+    "3d-accuracy/errors.csv",
+    "standard4a-accuracy/errors.csv",
+    "standard4b-accuracy/errors.csv"
+  ],
+  "settings": {
+    "timing/timings.csv": {
+      "precision": "DOUBLE",
+      "dt_ps": 0.05,
+      "atol": 1e-06,
+      "rtol": 0.0001,
+      "near": false,
+      "case": "relaxation",
+      "cellsize_nm": 2.0,
+      "steps": 20,
+      "warmup": 10,
+      "batches": 3,
+      "sizes": [
+        [
+          512,
+          512,
+          32
+        ]
+      ],
+      "build_dir": "build-a100-double",
+      "initial_state": "None",
+      "original_repo": "None",
+      "original_build_dir": "build",
+      "initial_sha256": null,
+      "revision": "e73edab90656e1df9267e5f3a7be020efc730c7b",
+      "original_revision": null,
+      "gpu": "NVIDIA A100-SXM4-80GB, GPU-316a5059-f21b-c233-3360-b18e1b403f77, 595.112.07\nNVIDIA A100-SXM4-80GB, GPU-f410a9df-2408-93bf-c8d4-8a5403e792cd, 595.112.07",
+      "timing": "single-host rank span; steady state after probe and warmup"
+    },
+    "3d-accuracy/errors.csv": {
+      "grid": [
+        512,
+        512,
+        32
+      ],
+      "cellsize": [
+        2e-09,
+        2e-09,
+        2e-09
+      ],
+      "times_ps": [
+        3.8
+      ],
+      "base_dt_ps": 0.05,
+      "multigpu": true,
+      "backend": "/workspace/multimaxplus/build-a100-double/src/bindings/_mumaxpluscpp_double.cpython-312-x86_64-linux-gnu.so",
+      "precision": "DOUBLE",
+      "exact_only": false,
+      "method": "Fehlberg",
+      "msat": 800000.0,
+      "aex": 1.3e-11,
+      "case": "relaxation",
+      "initial_state": "None",
+      "initial_sha256": null,
+      "bias": [
+        -0.0246,
+        0.0043,
+        0.002
+      ],
+      "max_error": 0.0001,
+      "checked": true,
+      "atol": 1e-06,
+      "rtol": 0.0001,
+      "near": false,
+      "materials": "uniform",
+      "alpha": 0.1
+    },
+    "standard4a-accuracy/errors.csv": {
+      "grid": [
+        128,
+        32,
+        1
+      ],
+      "cellsize": [
+        3.90625e-09,
+        3.90625e-09,
+        3e-09
+      ],
+      "times_ps": [
+        1000.0
+      ],
+      "base_dt_ps": 0.05,
+      "multigpu": false,
+      "backend": "/workspace/multimaxplus/build-a100-double/src/bindings/_mumaxpluscpp_double.cpython-312-x86_64-linux-gnu.so",
+      "precision": "DOUBLE",
+      "exact_only": false,
+      "method": "Fehlberg",
+      "msat": 800000.0,
+      "aex": 1.3e-11,
+      "case": "standard4a",
+      "initial_state": "/workspace/benchmarks/final-20261130T025726Z/sp4-initial.npy",
+      "initial_sha256": "3476a4d665c5067e69cd8ec50a89a38f5d1a250fe71d4b009cf560bd41681b4d",
+      "bias": [
+        -0.0246,
+        0.0043,
+        0
+      ],
+      "max_error": 0.0001,
+      "checked": true,
+      "atol": 1e-06,
+      "rtol": 0.0001,
+      "near": false,
+      "materials": "uniform",
+      "alpha": 0.02
+    },
+    "standard4b-accuracy/errors.csv": {
+      "grid": [
+        128,
+        32,
+        1
+      ],
+      "cellsize": [
+        3.90625e-09,
+        3.90625e-09,
+        3e-09
+      ],
+      "times_ps": [
+        1000.0
+      ],
+      "base_dt_ps": 0.05,
+      "multigpu": false,
+      "backend": "/workspace/multimaxplus/build-a100-double/src/bindings/_mumaxpluscpp_double.cpython-312-x86_64-linux-gnu.so",
+      "precision": "DOUBLE",
+      "exact_only": false,
+      "method": "Fehlberg",
+      "msat": 800000.0,
+      "aex": 1.3e-11,
+      "case": "standard4b",
+      "initial_state": "/workspace/benchmarks/final-20261130T025726Z/sp4-initial.npy",
+      "initial_sha256": "3476a4d665c5067e69cd8ec50a89a38f5d1a250fe71d4b009cf560bd41681b4d",
+      "bias": [
+        -0.0355,
+        -0.0063,
+        0
+      ],
+      "max_error": null,
+      "checked": true,
+      "atol": 1e-06,
+      "rtol": 0.0001,
+      "near": false,
+      "materials": "uniform",
+      "alpha": 0.02
+    }
+  },
+  "errorbars": "Full observed batch range"
+}

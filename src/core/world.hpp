@@ -39,7 +39,7 @@ class World {
   ~World();
 
   /** Return the current time of the World */
-  real time() const;
+  double time() const;
 
   /** Return the cell size dimensions. */
   real3 cellsize() const;
@@ -70,6 +70,7 @@ class World {
 
   /** Return a reference to the world's timesolver. */
   TimeSolver& timesolver() const;
+  void invalidateDemagHistory() const;
 
   const Session& session() const { return session_; }
 

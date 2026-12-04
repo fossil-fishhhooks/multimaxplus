@@ -1,0 +1,10 @@
+source,case,precision,dt_ps,grid,mode,batch,ms_per_step,median_ms,exact,predicted,checks,retries,reused
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,normal,1,122.90800334999999,122.90800334999999,120,0,0,0,0
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,normal,2,122.89969185,122.90800334999999,120,0,0,0,0
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,normal,3,122.93642115,122.90800334999999,120,0,0,0,0
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,exact2,1,71.25840615,71.17294005,120,0,0,0,0
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,exact2,2,71.17294005,71.17294005,120,0,0,0,0
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,exact2,3,71.0906235,71.17294005,120,0,0,0,0
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,extrapolated2,1,22.89991615,22.9373564,20,120,20,0,20
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,extrapolated2,2,22.9819892,22.9373564,20,120,20,0,20
+timing/timings.csv,relaxation,DOUBLE,0.05,512x512x32,extrapolated2,3,22.9373564,22.9373564,20,120,20,0,20

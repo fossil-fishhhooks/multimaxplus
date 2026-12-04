@@ -5,6 +5,7 @@
 #include "antiferromagnet.hpp"
 #include "atmexchange.hpp"
 #include "demag.hpp"
+#include "demagextrapolation.hpp"
 #include "dmi.hpp"
 #include "exchange.hpp"
 #include "ferromagnet.hpp"
@@ -17,7 +18,8 @@
 #include "strayfield.hpp"
 #include "physicalslab.hpp"
 
-static Field effectiveField(const Ferromagnet* magnet, bool localOnly) {
+static Field effectiveField(const Ferromagnet* magnet, bool localOnly,
+                            DemagExtrapolator* predictor = nullptr) {
   StepCheckpoint checkpoint;
   auto& timings = stepTimings();
   // there will probably be exchange, otherwise safely initialized as 0
@@ -53,8 +55,9 @@ static Field effectiveField(const Ferromagnet* magnet, bool localOnly) {
   }
   if (!demagFieldAssuredZero(magnet)) {
     checkpoint();
-    Field contribution = localOnly ? magnet->getStrayField(magnet)->evalLocalSlab()
-                                   : evalDemagField(magnet);
+    Field contribution = predictor ? predictor->eval(magnet->world()->time())
+                                   : (localOnly ? magnet->getStrayField(magnet)->evalLocalSlab()
+                                                : evalDemagField(magnet));
     timings.demag += checkpoint();
     addContribution(contribution);
     timings.fieldAdd += checkpoint();
@@ -105,6 +108,11 @@ static Field effectiveField(const Ferromagnet* magnet, bool localOnly) {
 Field evalEffectiveField(const Ferromagnet* magnet) { return effectiveField(magnet, false); }
 Field evalEffectiveFieldLocalSlab(const Ferromagnet* magnet) {
   return effectiveField(magnet, true);
+}
+
+Field evalEffectiveFieldRk(const Ferromagnet* magnet, bool localOnly,
+                           DemagExtrapolator* predictor) {
+  return effectiveField(magnet, localOnly, predictor);
 }
 
 FM_FieldQuantity effectiveFieldQuantity(const Ferromagnet* magnet) {

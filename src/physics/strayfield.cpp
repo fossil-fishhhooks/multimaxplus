@@ -12,6 +12,7 @@
 #include "strayfieldfft.hpp"
 #include "system.hpp"
 #include "world.hpp"
+#include "timesolver.hpp"
 
 std::unique_ptr<StrayFieldExecutor> StrayFieldExecutor::create(
     const Magnet* magnet,
@@ -70,6 +71,7 @@ StrayField::~StrayField() {}
 
 void StrayField::setMethod(StrayFieldExecutor::Method method) {
   if (executor_->method() != method) {
+    system_->world()->invalidateDemagHistory();
     executor_ =
         StrayFieldExecutor::create(magnet_, system_, method, executor_->order(),
                                    executor_->eps(), executor_->switchingradius());
@@ -78,6 +80,7 @@ void StrayField::setMethod(StrayFieldExecutor::Method method) {
 
 void StrayField::setOrder(int order) {
   if (executor_->order() != order) {
+    system_->world()->invalidateDemagHistory();
     executor_ =
         StrayFieldExecutor::create(magnet_, system_, executor_->method(), order,
                                    executor_->eps(), executor_->switchingradius());
@@ -86,6 +89,7 @@ void StrayField::setOrder(int order) {
 
 void StrayField::setEps(double eps) {
   if (executor_->eps() != eps) {
+    system_->world()->invalidateDemagHistory();
     executor_ = StrayFieldExecutor::create(magnet_, system_, executor_->method(),
                                            executor_->order(), eps,
                                            executor_->switchingradius());
@@ -94,12 +98,14 @@ void StrayField::setEps(double eps) {
 
 void StrayField::setSwitchingradius(double R) {
   if (executor_->switchingradius() != R) {
+    system_->world()->invalidateDemagHistory();
     executor_ = StrayFieldExecutor::create(magnet_, system_, executor_->method(),
                                            executor_->order(), executor_->eps(), R);
   }
 }
 
 void StrayField::recreateStrayFieldExecutor() {
+  system_->world()->invalidateDemagHistory();
   executor_ = StrayFieldExecutor::create(magnet_, system_, executor_->method(),
                                          executor_->order(), executor_->eps(),
                                          executor_->switchingradius());
@@ -120,6 +126,7 @@ std::shared_ptr<const System> StrayField::system() const {
 Field StrayFieldExecutor::execLocalSlab() const { return exec(); }
 
 Field StrayField::evalLocalSlab() const {
+  if (system_ == magnet_->system()) system_->world()->timesolver().countExactDemag();
   return executor_->execLocalSlab();
 }
 
@@ -127,6 +134,7 @@ Field StrayField::eval() const {
   if (assuredZero()) {
     return Field(system(), ncomp(), 0.0);
   }
+  if (system_ == magnet_->system()) system_->world()->timesolver().countExactDemag();
   return executor_->exec();
 }
 

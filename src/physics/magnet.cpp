@@ -183,12 +183,14 @@ void Magnet::addStrayField(const Magnet* magnet, StrayFieldExecutor::Method meth
     return;
   }
   // Stray field of magnet (parameter) on this magnet (the object)
+  world()->invalidateDemagHistory();
   strayFields_[magnet] = new StrayField(magnet, system(), method);
 }
 
 void Magnet::removeStrayField(const Magnet* magnet) {
   auto it = strayFields_.find(magnet);
   if (it != strayFields_.end()) {
+    world()->invalidateDemagHistory();
     delete it->second;
     strayFields_.erase(it);
   }

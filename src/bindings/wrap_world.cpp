@@ -48,7 +48,11 @@ void wrap_world(py::module& m) {
            "pbcRepetitions which define a periodic simulation box")
       .def_property_readonly("cellsize", &MumaxWorld::cellsize,
                              "the cellsize of the world")
-      .def_readwrite("bias_magnetic_field", &MumaxWorld::biasMagneticField,
+      .def_property("bias_magnetic_field", [](const MumaxWorld& w) { return w.biasMagneticField; },
+                    [](MumaxWorld& w, real3 field) {
+                      w.invalidateDemagHistory();
+                      w.biasMagneticField = field;
+                    },
                      "uniform external magnetic field")
       .def_readwrite("RelaxTorqueThreshold", &MumaxWorld::RelaxTorqueThreshold)
 

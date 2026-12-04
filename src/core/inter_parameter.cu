@@ -38,12 +38,14 @@ void InterParameter::setBuffer(real value) {
 }
 
 void InterParameter::set(real value) {
+  system_->world()->invalidateDemagHistory();
   uniformValue_ = value;
   if (valuesBuffer_.size() > 0)
     valuesBuffer_.recycle();
 }
 
 void InterParameter::setIntraRegionValue(real value) {
+  system_->world()->invalidateDemagHistory();
   if (valuesLimit_ == 0) {
     // There is only region 0: intraRegionValue is the only possible value
     set(value);
@@ -61,6 +63,7 @@ void InterParameter::setIntraRegionValue(real value) {
 }
 
 void InterParameter::setBetween(unsigned int i, unsigned int j, real value) {
+  system_->world()->invalidateDemagHistory();
   system_->checkIdxInRegions(i);
   system_->checkIdxInRegions(j);
   if (i == j) {

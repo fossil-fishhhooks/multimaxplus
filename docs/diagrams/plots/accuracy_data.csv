@@ -1,0 +1,7 @@
+source,case,grid,precision,time_ps,dt_ps,reference_dt_ps,mode,max_error,rms_error
+3d-accuracy/errors.csv,relaxation,512x512x32,DOUBLE,3.8,0.05,0.0125,exact,4.148510860989661e-09,9.784944877456966e-10
+3d-accuracy/errors.csv,relaxation,512x512x32,DOUBLE,3.8,0.05,0.0125,extrapolated,4.326656943368515e-09,1.1524779564995486e-09
+standard4a-accuracy/errors.csv,standard4a,128x32x1,DOUBLE,1000.0,0.05,0.0125,exact,3.5463659483874926e-13,1.3080602660816106e-13
+standard4a-accuracy/errors.csv,standard4a,128x32x1,DOUBLE,1000.0,0.05,0.0125,extrapolated,3.797166414693148e-13,9.453068979534362e-14
+standard4b-accuracy/errors.csv,standard4b,128x32x1,DOUBLE,1000.0,0.05,0.0125,exact,3.7163543451829064e-11,7.531995280646333e-12
+standard4b-accuracy/errors.csv,standard4b,128x32x1,DOUBLE,1000.0,0.05,0.0125,extrapolated,3.108959640396402e-11,7.311293896199304e-12

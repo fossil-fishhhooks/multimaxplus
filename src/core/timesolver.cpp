@@ -1,6 +1,10 @@
 #include "timesolver.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
 #include <memory>
 #include <stdexcept>
 
@@ -14,7 +18,48 @@ std::unique_ptr<TimeSolver> TimeSolver::Factory::create() {
   return std::unique_ptr<TimeSolver>(new TimeSolver());
 }
 
+namespace {
+// Invalid settings are rejected collectively before any rank starts stepping.
+double tolerance(const char* name, double fallback) {
+  const char* value = std::getenv(name);
+  if (!value) return fallback;
+  char* end;
+  const double result = std::strtod(value, &end);
+  return end != value && *end == '\0' && std::isfinite(result) && result >= 0
+      ? result : -1;
+}
+
+}  // namespace
+
+void TimeSolver::readDemagEnvironment() {
+  if (explicitDemagSettings_) return;
+  const char* enabled = std::getenv("MUMAXPLUS_EXTRAPOLATE_DEMAG");
+  const char* checked = std::getenv("MUMAXPLUS_DEMAG_CHECK");
+  const char* near = std::getenv("MUMAXPLUS_DEMAG_NEAR");
+  updateDemagSettings({enabled && std::strcmp(enabled, "1") == 0,
+                       !(checked && std::strcmp(checked, "0") == 0),
+                       tolerance("MUMAXPLUS_DEMAG_ATOL", 1e-6),
+                       tolerance("MUMAXPLUS_DEMAG_RTOL", 1e-4),
+                       near && std::strcmp(near, "1") == 0});
+}
+
+void TimeSolver::configureDemag(bool enabled, bool checked, double atol, double rtol, bool near) {
+  if (!std::isfinite(atol) || !std::isfinite(rtol) || atol < 0 || rtol < 0)
+    throw std::invalid_argument("Demag tolerances must be finite and nonnegative");
+  updateDemagSettings({enabled, checked, atol, rtol, near});
+  explicitDemagSettings_ = true;
+}
+
+void TimeSolver::updateDemagSettings(DemagSettings settings) {
+  if (settings.enabled != demagSettings_.enabled || settings.checked != demagSettings_.checked ||
+      settings.atol != demagSettings_.atol || settings.rtol != demagSettings_.rtol ||
+      settings.near != demagSettings_.near)
+    invalidateDemagHistory();
+  demagSettings_ = settings;
+}
+
 TimeSolver::TimeSolver() {
+  readDemagEnvironment();
   setRungeKuttaMethod(RKmethod::FEHLBERG);
 }
 
@@ -78,6 +123,7 @@ real TimeSolver::sensibleTimeStep() const {
 }
 
 void TimeSolver::setEquations(std::vector<DynamicEquation> eqs) {
+  invalidateDemagHistory();
   eqs_ = eqs;
   if (!fixedTimeStep_)
     timestep_ = sensibleTimeStep();
@@ -111,11 +157,35 @@ void TimeSolver::step() {
     throw std::runtime_error(
         "Timesolver can not make a step because the timestep is smaller than "
         "or equal to zero.");
-  stepper_->step();
+  const bool previous = inStep_;
+  inStep_ = true;
+  try {
+    stepper_->step();
+  } catch (...) {
+    invalidateDemagHistory();
+    inStep_ = previous;
+    throw;
+  }
+  inStep_ = previous;
   postStep();
 }
 
+class TimeSolver::AdvanceScope {
+ public:
+  explicit AdvanceScope(TimeSolver& solver) : solver_(solver), previous_(solver.advancing_) {
+    solver_.readDemagEnvironment();
+    solver_.advancing_ = true;
+  }
+  ~AdvanceScope() {
+    solver_.advancing_ = previous_;
+  }
+ private:
+  TimeSolver& solver_;
+  bool previous_;
+};
+
 void TimeSolver::steps(unsigned int nSteps) {
+  AdvanceScope advance(*this);
   for (int i = 0; i < nSteps; i++) {
     step();
   }
@@ -128,19 +198,31 @@ void TimeSolver::runwhile(std::function<bool(void)> runcondition) {
 }
 
 void TimeSolver::run(real duration) {
+  AdvanceScope advance(*this);
   if (duration <= 0)
     return;
-  real stoptime = time_ + duration;
-  auto runcondition = [this, stoptime]() {
-    return this->time() < stoptime - this->timestep();
-  };
-  runwhile(runcondition);
-
-  // make final time step to end exactly at stoptime
-  real oldTimestep = timestep();
-  setTimeStep(stoptime - time_);
-  step();
-  postStep();
-  if (fixedTimeStep_)
-    setTimeStep(oldTimestep);
+  const double stoptime = time_ + duration;
+  // Duration/dt use real, while the accumulated clock uses double.
+  double tolerance = 8 * std::numeric_limits<real>::epsilon() * duration +
+      8 * std::numeric_limits<double>::epsilon() *
+          std::max(std::abs(time_), std::abs(stoptime));
+  while (stoptime - time_ > tolerance) {
+    const double remaining = stoptime - time_;
+    if (remaining > timestep() + tolerance) {
+      step();
+      tolerance += 2 * std::numeric_limits<double>::epsilon() * std::abs(time_);
+      continue;
+    }
+    const real oldTimestep = timestep();
+    setTimeStep(remaining);
+    try {
+      step();
+    } catch (...) {
+      if (fixedTimeStep_) setTimeStep(oldTimestep);
+      throw;
+    }
+    if (fixedTimeStep_) setTimeStep(oldTimestep);
+    break;
+  }
+  time_ = stoptime;
 }
