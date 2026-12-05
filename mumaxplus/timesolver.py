@@ -95,14 +95,23 @@ class TimeSolver:
             if self.timestep == 0.0 or self.timestep > sensible_dt:
                 self.timestep = sensible_dt
 
-    def configure_demag_extrapolation(self, enabled=True, *, atol=1e-6, rtol=1e-4, checked=True, near=False):
+    def configure_demag_extrapolation(self, enabled=True, *, atol=None, rtol=None, checked=True, near=False):
         """Configure fixed-step demag prediction for this solver, overriding environment settings.
 
         The endpoint check uses an absolute field tolerance in tesla plus a relative
         tolerance times the maximum exact field magnitude. Unsupported cases use exact fields.
+        These field tolerances do not bound accumulated trajectory error. Prediction
+        is opt-in; check timestep and field-tolerance convergence for your simulation.
+        Defaults are atol=1e-6, rtol=1e-4 for the polynomial, and atol=1e-8,
+        rtol=1e-6 when MUMAXPLUS_DEMAG_SUBSPACE=1 selects source-space prediction.
         With near=True, a 3x3x3 Newell stencil is evaluated at each predicted stage,
         and only the remaining field is extrapolated.
         """
+        subspace = _os.environ.get("MUMAXPLUS_DEMAG_SUBSPACE") == "1"
+        if atol is None:
+            atol = 1e-8 if subspace else 1e-6
+        if rtol is None:
+            rtol = 1e-6 if subspace else 1e-4
         self._impl.configure_demag(enabled, checked, atol, rtol, near)
 
     @property

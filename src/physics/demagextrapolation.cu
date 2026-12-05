@@ -150,6 +150,19 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
   self_ = {-MU0 * calcNewellNxx({0, 0, 0}, cs),
            -MU0 * calcNewellNyy({0, 0, 0}, cs),
            -MU0 * calcNewellNzz({0, 0, 0}, cs)};
+  const char* flag = std::getenv("MUMAXPLUS_DEMAG_SUBSPACE");
+  int subspace = flag && std::strcmp(flag, "1") == 0;
+  if (session.multiGpuEnabled()) {
+    const int result = MPI_Allreduce(MPI_IN_PLACE, &subspace, 1, MPI_INT, MPI_MIN,
+                                     session.communicator());
+    if (result != MPI_SUCCESS) session.abort(result);
+  }
+  if (subspace) {
+    if (near || session.size() > 2)
+      throw std::invalid_argument("Subspace demag supports self-cell correction and one or two GPUs");
+    subspace_ = std::make_unique<DemagSubspace>(magnet_, localOnly_, self_, atol_, rtol_);
+    return;
+  }
   if (near) {
     std::vector<real> kernel;
     kernel.reserve(27 * 6);
@@ -167,6 +180,11 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
 }
 
 void DemagExtrapolator::beginStep(double time) {
+  if (subspace_) {
+    if (time <= previousTime_) subspace_->reset();
+    previousTime_ = time;
+    return;
+  }
   // No duplicate timestamps, backwards history, or samples from old restarts.
   if (time <= previousTime_) {
     samples_ = next_ = 0;
@@ -184,6 +202,7 @@ Field DemagExtrapolator::exact() {
 }
 
 Field DemagExtrapolator::eval(double time) {
+  if (subspace_) return subspace_->eval();
   const real* nearKernel = nearKernel_.get();
   if (firstStage_) {
     // One exact sample at the accepted starting state, never at trial states.
@@ -249,6 +268,7 @@ Field DemagExtrapolator::eval(double time) {
 // This measures field discrepancy at the final candidate state, not an RK
 // truncation-error estimate or a bound on all the unchecked stage fields.
 bool DemagExtrapolator::checkStep(double time) {
+  if (subspace_) return true;  // Every queried stage has its own residual check.
   if (!checked_ || exactStep_ || samples_ < 6) return true;
   StepCheckpoint checkpoint;
   Field predicted = eval(time);

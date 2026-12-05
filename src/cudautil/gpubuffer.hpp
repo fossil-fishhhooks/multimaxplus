@@ -78,6 +78,7 @@ inline GpuBuffer<T>::GpuBuffer(const std::vector<T>& other) {
   if (size_ > 0) {
     checkCudaError(cudaMemcpyAsync(ptr_, other.data(), size_ * sizeof(T),
                                    cudaMemcpyHostToDevice, getCudaStream()));
+    checkCudaError(cudaStreamSynchronize(getCudaStream()));
   }
 }
 
@@ -87,6 +88,7 @@ inline GpuBuffer<T>::GpuBuffer(int N, T* data) {
   if (size_ > 0) {
     checkCudaError(cudaMemcpyAsync(ptr_, data, size_ * sizeof(T),
                                    cudaMemcpyHostToDevice, getCudaStream()));
+    checkCudaError(cudaStreamSynchronize(getCudaStream()));
   }
 }
 
@@ -158,6 +160,7 @@ inline T* GpuBuffer<T>::getHostCopy() const {
   if (size_ > 0) {
     checkCudaError(cudaMemcpyAsync(data, ptr_, size_ * sizeof(T),
                                    cudaMemcpyDeviceToHost, getCudaStream()));
+    checkCudaError(cudaStreamSynchronize(getCudaStream()));
   }
   return data;
 }
@@ -168,6 +171,7 @@ inline std::vector<T> GpuBuffer<T>::getData() const {
   if (size_ > 0) {
     checkCudaError(cudaMemcpyAsync(vec.data(), ptr_, size_ * sizeof(T),
                                    cudaMemcpyDeviceToHost, getCudaStream()));
+    checkCudaError(cudaStreamSynchronize(getCudaStream()));
   }
   return vec;
 }

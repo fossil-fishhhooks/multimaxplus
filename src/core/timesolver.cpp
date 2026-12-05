@@ -36,10 +36,12 @@ void TimeSolver::readDemagEnvironment() {
   const char* enabled = std::getenv("MUMAXPLUS_EXTRAPOLATE_DEMAG");
   const char* checked = std::getenv("MUMAXPLUS_DEMAG_CHECK");
   const char* near = std::getenv("MUMAXPLUS_DEMAG_NEAR");
+  const char* source = std::getenv("MUMAXPLUS_DEMAG_SUBSPACE");
+  const bool subspace = source && std::strcmp(source, "1") == 0;
   updateDemagSettings({enabled && std::strcmp(enabled, "1") == 0,
                        !(checked && std::strcmp(checked, "0") == 0),
-                       tolerance("MUMAXPLUS_DEMAG_ATOL", 1e-6),
-                       tolerance("MUMAXPLUS_DEMAG_RTOL", 1e-4),
+                       tolerance("MUMAXPLUS_DEMAG_ATOL", subspace ? 1e-8 : 1e-6),
+                       tolerance("MUMAXPLUS_DEMAG_RTOL", subspace ? 1e-6 : 1e-4),
                        near && std::strcmp(near, "1") == 0});
 }
 

@@ -159,3 +159,83 @@ effective field, alpha and gamma; it diagnoses torque arithmetic consistency.
 Timing runs accept `--precision DOUBLE --build-dir build-a100-double`.
 An upstream comparison at that precision also requires an upstream double build
 selected with --original-build-dir. Reports and plots record the precision.
+
+## Source-space experiment
+
+Set `MUMAXPLUS_DEMAG_SUBSPACE=1` before creating the world, and enable demag
+extrapolation through the usual solver setting. This selects a source-space
+basis instead of the time polynomial. Existing eligibility restrictions apply:
+one deterministic ordinary ferromagnet, fixed-step Fehlberg, static Ms, no PBC
+or magnetoelastic coupling. This version supports one or two GPUs and the
+self-cell correction only. Changing the environment requires a new world.
+
+The predictor stores an exact reference and up to six orthonormal changes in
+physical magnetization, with their matching far-field responses. Fitting and
+basis arithmetic use double precision. Each stage checks the maximum source
+residual using an offset-sum Frobenius-norm bound from the actual demag kernel.
+Failed stages are solved exactly and extend the basis. A full basis restarts
+at the current exact state on its next miss. There is no scheduled endpoint
+FFT, and public field evaluations remain exact.
+
+Source-space defaults are atol=1e-8 T and rtol=1e-6, tighter than the polynomial
+defaults of 1e-6 T and 1e-4. The original shared defaults passed individual
+field checks but exceeded 1e-4 magnetization error on a 1 ns SP4b trajectory.
+Explicit tolerances still override these defaults. Very strict budgets can
+force all stages to use exact demag, especially in single precision.
+
+The floating-point allowance is provisional. `MUMAXPLUS_SUBSPACE_RESPONSE_MARGIN`
+sets the assumed maximum error per stored exact response in tesla (default
+1e-7 for single, 1e-12 for double). Its amplification through basis updates is
+included in acceptance. These assumptions are not a rigorous FFT error bound.
+`MUMAXPLUS_SUBSPACE_AUDIT=1` solves would-be skipped stages exactly too, checks
+their field errors against both the bound and tolerance, and falls back to the
+exact field on a failure. Audits therefore cannot measure speed.
+
+Run `benchmarks/subspace_demag_smoke.py` on one GPU or through two-rank MPI with
+`--multigpu`; it audits field errors, compares trajectories, forces exact
+fallback, and checks history reset. It accepts `--precision DOUBLE` and
+`--build-dir build-a100-double`. After correctness checks pass, use
+`benchmarks/benchmark_extrapolation.py --modes exact2 extrapolated2 subspace2
+--output OUTPUT_DIRECTORY` directly with Python. The new mode is not part of
+the default timing sweep. In subspace mode, stats `checks` counts stage
+queries and `retries` counts audit failures, not repeated timesteps. With
+audits disabled, `exact + predicted` equals the number of RK-stage queries.
+
+## Accuracy gates before release
+
+`bash benchmarks/validate_demag.sh OUTPUT_DIRECTORY [SP4_INITIAL.npy]` checks both
+predictors in DOUBLE and SINGLE, including standard problems 4a/4b, a 1 ns
+switching trajectory, and several 3D models. Both builds must already exist.
+`PRECISIONS=DOUBLE` selects only the double-precision part for a first run.
+Results and failed job names are recorded in `validation.json`; a failed job
+stops the suite. It does not run performance benchmarks.
+Counters use the solver API without detailed GPU profiling by default; set
+`MUMAXPLUS_PROFILE_STEPS=1` to also collect diagnostic check ratios.
+
+The gates require maximum magnetization-vector error below 1e-4 against both
+the finer exact reference and the exact solver at the same timestep. Exact
+controls must pass the fine-reference gate too. Sixty-four matched checkpoints
+per trajectory check transient errors as well as endpoints, and full states
+are saved in `*-trajectory.npy`. Norm errors, field audits, exact fallback,
+history invalidation and agreement of rank decisions are checked separately.
+The smoke tests also compare audited and unaudited source trajectories and
+exercise switching each predictor off and back on. A pinned-host-memory test
+checks that upload buffers can be reused immediately after a copy returns.
+
+These limits define this validation suite, not a universal accuracy guarantee.
+The two-A100 validation passed this limit in DOUBLE for both predictors across
+the tested 3D cases and standard problems 4a/4b. The largest trajectory error
+against a finer exact reference was 2.72e-5; source-space error against the
+same-timestep exact solver reached 1.87e-5. No source field audit failed.
+
+SINGLE passed the other tested cases, but failed 1 ns SP4b. Maximum checkpoint
+errors against the finer exact reference were 6.12e-4 for exact demag, 4.10e-4
+for polynomial prediction and 5.99e-4 for source-space prediction. Predictor
+errors against the same-timestep exact solver also exceeded the gate: 2.15e-4
+and 1.32e-4 respectively. Endpoint-only comparisons hid these transient errors.
+DOUBLE is the validated precision for this strict scope; SINGLE has not passed
+the complete suite. This is not an unrestricted release accuracy claim.
+Passing these tests does not turn the assumed subspace response margin into
+a formal floating-point certificate, or make field tolerances bounds on
+arbitrary switching times or accumulated trajectory errors.
+Check both timestep and field-tolerance convergence for each new problem.
