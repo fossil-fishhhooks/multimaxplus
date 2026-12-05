@@ -114,6 +114,7 @@ void Field::getData(real* buffer) const {
                                    grid().ncells() * sizeof(real),
                                    cudaMemcpyDeviceToHost, getCudaStream()));
   }
+  if (!empty()) checkCudaError(cudaStreamSynchronize(getCudaStream()));
 }
 
 std::vector<real> Field::getData() const {
@@ -132,6 +133,7 @@ void Field::setData(const real* buffer) {
                                    cudaMemcpyHostToDevice, getCudaStream()));
   }
   setZeroOutsideGeometry();
+  if (!empty()) checkCudaError(cudaStreamSynchronize(getCudaStream()));
 }
 
 void Field::setData(const std::vector<real>& buffer) {

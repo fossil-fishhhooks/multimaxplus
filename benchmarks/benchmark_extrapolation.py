@@ -16,10 +16,10 @@ import sys
 import time
 
 from benchmark_suite import Driver, label, shape_arg, write_json, sha256, command_output
-from demag_extrapolation import CASES, make_case
+from demag_extrapolation import CASES, demag_tolerances, make_case
 
 
-MODES = {"original": (1, False), "normal": (1, False), "exact2": (2, False), "unchecked2": (2, True), "extrapolated2": (2, True)}
+MODES = {"original": (1, False), "normal": (1, False), "exact2": (2, False), "unchecked2": (2, True), "extrapolated2": (2, True), "subspace2": (2, True)}
 
 
 def worker(args):
@@ -41,17 +41,23 @@ def worker(args):
     os.environ["MUMAXPLUS_PRUNE_DEMAG"] = "1"
     os.environ["MUMAXPLUS_LOCAL_RK"] = "1"
     os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
+    os.environ["MUMAXPLUS_DEMAG_SUBSPACE"] = str(int(args.worker == "subspace2"))
+    os.environ["MUMAXPLUS_SUBSPACE_AUDIT"] = "0"
     world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm, args.initial_state)
     if args.worker != "original":
+        atol, rtol = demag_tolerances(args.worker, args.atol, args.rtol)
         solver.configure_demag_extrapolation(enabled, checked=args.worker != "unchecked2",
-                                             atol=args.atol, rtol=args.rtol, near=args.near)
+                                             atol=atol, rtol=rtol, near=args.near)
     solver.timestep = args.dt_ps * 1e-12
     driver = Driver()
     solver.steps(6)
     stats = solver.demag_stats if args.worker != "original" else dict(exact=0, predicted=0, checks=0, retries=0, reused=0)
     exact, predicted = stats["exact"], stats["predicted"]
     expected = 36 + 6 * stats["retries"] + 2 * stats["checks"]
-    if (enabled and (predicted == 0 or exact + predicted + stats["reused"] != expected or
+    if args.worker == "subspace2":
+        if exact + predicted != 36 or stats["checks"] != 36:
+            raise RuntimeError(f"Subspace activation mismatch: {stats}")
+    elif (enabled and (predicted == 0 or exact + predicted + stats["reused"] != expected or
                      (args.worker == "extrapolated2" and stats["checks"] == 0))) or (not enabled and args.worker != "original" and (predicted or exact != 36)):
         raise RuntimeError(f"Activation mismatch: exact/predicted={exact}/{predicted}")
     solver.steps(args.warmup)
@@ -97,12 +103,12 @@ def main():
     parser.add_argument("--initial-state", type=Path)
     parser.add_argument("--sizes", type=shape_arg, nargs="+", default=[(512, 512, 32), (1024, 1024, 32)])
     parser.add_argument("--dt-ps", type=float, default=0.1)
-    parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
+    parser.add_argument("--modes", nargs="+", choices=MODES, default=[mode for mode in MODES if mode != "subspace2"])
     parser.add_argument("--case", choices=CASES, default="relaxation")
     parser.add_argument("--cellsize-nm", type=float, default=2.0)
-    parser.add_argument("--atol", type=float, default=1e-6)
+    parser.add_argument("--atol", type=float)
     parser.add_argument("--near", action="store_true", help="Use the exact 3x3x3 demag correction")
-    parser.add_argument("--rtol", type=float, default=1e-4)
+    parser.add_argument("--rtol", type=float)
     parser.add_argument("--steps", type=int, default=200)
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--batches", type=int, default=3)
@@ -116,7 +122,7 @@ def main():
         parser.error("Need steps >= 6, warmup >= 0, batches >= 1")
     if not (0 < args.dt_ps < float("inf")):
         parser.error("dt must be finite and positive")
-    if not (0 <= args.atol < float("inf") and 0 <= args.rtol < float("inf") and 0 < args.cellsize_nm < float("inf")):
+    if any(v is not None and not 0 <= v < float("inf") for v in (args.atol, args.rtol)) or not 0 < args.cellsize_nm < float("inf"):
         parser.error("Invalid tolerances or cellsize")
     if args.case.startswith("standard4") and not args.initial_state:
         parser.error("Standard Problem 4 requires --initial-state")
@@ -131,6 +137,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     write_json(args.output / "settings.json", dict(
         precision=args.precision, dt_ps=args.dt_ps, atol=args.atol, rtol=args.rtol, near=args.near, case=args.case, cellsize_nm=args.cellsize_nm, steps=args.steps, warmup=args.warmup, batches=args.batches,
+        tolerances={mode: demag_tolerances(mode, args.atol, args.rtol) for mode in args.modes},
         sizes=args.sizes, build_dir=str(args.build_dir), initial_state=str(args.initial_state),
         original_repo=str(args.original_repo), original_build_dir=str(args.original_build_dir),
         initial_sha256=sha256(args.initial_state) if args.initial_state else None,
@@ -153,8 +160,11 @@ def main():
                        "--build-dir", str(args.build_dir), "--output", str(job),
                        "--dt-ps", str(args.dt_ps), "--steps", str(args.steps),
                        "--warmup", str(args.warmup), "--batches", str(args.batches),
-                       "--case", args.case, "--cellsize-nm", str(args.cellsize_nm),
-                       "--atol", str(args.atol), "--rtol", str(args.rtol)]
+                       "--case", args.case, "--cellsize-nm", str(args.cellsize_nm)]
+            if args.atol is not None:
+                command += ["--atol", str(args.atol)]
+            if args.rtol is not None:
+                command += ["--rtol", str(args.rtol)]
             if args.initial_state:
                 command += ["--initial-state", str(args.initial_state)]
             if args.original_repo:

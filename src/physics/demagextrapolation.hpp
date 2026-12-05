@@ -5,10 +5,12 @@
 
 #include "field.hpp"
 #include "physicalslab.hpp"
+#include "demagsubspace.hpp"
 
 class Ferromagnet;
 
-// Experimental degree-five predictor. Owned by the RK stepper across compatible advances. Public field evaluations never use this cache.
+// Experimental demag predictors, owned by the RK stepper across compatible advances.
+// Public field evaluations never use this cache.
 class DemagExtrapolator {
  public:
   DemagExtrapolator(const Ferromagnet*, bool localOnly);
@@ -19,6 +21,7 @@ class DemagExtrapolator {
 
  private:
   Field exact();
+  std::unique_ptr<DemagSubspace> subspace_;
   Field checkedField_;
   double checkedTime_ = -1;
   std::uint64_t checkedRevision_ = 0;

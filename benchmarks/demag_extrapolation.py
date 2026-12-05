@@ -3,8 +3,8 @@
 Single GPU: python benchmarks/demag_extrapolation.py
 Two GPUs: mpirun -n 2 python benchmarks/demag_extrapolation.py --multigpu
 Times and dt are in picoseconds. This is an accuracy experiment, not a benchmark.
-Each endpoint starts afresh and uses ONE continuous steps(n) call, preserving
-predictor history. No post-step callbacks or solver implementation changes.
+Each endpoint starts afresh. Optional matched checkpoints use steps(n) calls
+that preserve predictor history, without post-step callbacks.
 """
 
 import argparse
@@ -32,30 +32,57 @@ def errors(actual, reference, geometry):
 
 def advance(solver, count, details=False):
     """Collect activation counters without flooding the terminal with profiles."""
-    with tempfile.TemporaryFile(mode="w+b") as log:
-        saved = os.dup(2)
-        try:
-            os.dup2(log.fileno(), 2)
-            solver.steps(count)
-        finally:
-            os.dup2(saved, 2)
-            os.close(saved)
-        log.seek(0)
-        text = log.read().decode(errors="replace")
-    exact = sum(map(int, re.findall(r"demag-exact=(\d+)", text)))
-    reused = sum(map(int, re.findall(r"demag-reused=(\d+)", text)))
-    predicted = sum(map(int, re.findall(r"demag-predicted=(\d+)", text)))
-    checks = sum(map(int, re.findall(r"demag-checks=(\d+)", text)))
-    retries = sum(map(int, re.findall(r"demag-retries=(\d+)", text)))
+    before = solver.demag_stats
+    text = ""
+    if os.environ.get("MUMAXPLUS_PROFILE_STEPS", "0") != "0":
+        with tempfile.TemporaryFile(mode="w+b") as log:
+            saved = os.dup(2)
+            try:
+                os.dup2(log.fileno(), 2)
+                solver.steps(count)
+            finally:
+                os.dup2(saved, 2)
+                os.close(saved)
+            log.seek(0)
+            text = log.read().decode(errors="replace")
+    else:
+        solver.steps(count)
+    stats = {key: value-before[key] for key, value in solver.demag_stats.items()}
     ratios = list(map(float, re.findall(r"demag-check-ratio=([^ ]+)", text)))
+    stats["check_ratio"] = max(ratios) if ratios else None
     if details:
-        return dict(exact=exact, predicted=predicted, checks=checks, retries=retries, reused=reused,
-                    check_ratio=max(ratios, default=0))
-    return exact, predicted
+        return stats
+    return stats["exact"], stats["predicted"]
+
+
+def advance_trace(solver, magnet, count, refinement, points):
+    if not points:
+        return advance(solver, count, details=True), None
+    targets = np.unique(np.linspace(0, count // refinement, points + 1, dtype=int))[1:] * refinement
+    totals = dict(exact=0, predicted=0, checks=0, retries=0, reused=0, check_ratio=None)
+    states = []
+    previous = 0
+    for target in targets:
+        stats = advance(solver, int(target)-previous, details=True)
+        for key, value in stats.items():
+            if key == "check_ratio":
+                if value is not None:
+                    totals[key] = value if totals[key] is None else max(totals[key], value)
+            else:
+                totals[key] += value
+        states.append(magnet.magnetization.eval())
+        previous = int(target)
+    return totals, np.asarray(states)
 
 
 
 CASES = ("relaxation", "reversal", "domain_wall", "spin_wave", "material", "shaped", "anisotropy_dmi", "dynamic_bias", "standard4a", "standard4b")
+
+
+def demag_tolerances(predictor, atol=None, rtol=None):
+    source = predictor in ("subspace", "subspace2")
+    return (atol if atol is not None else (1e-8 if source else 1e-6),
+            rtol if rtol is not None else (1e-6 if source else 1e-4))
 
 
 def make_case(shape, case="relaxation", cellsize_nm=2.0, initial_state=None):
@@ -161,8 +188,10 @@ def check_lifecycle(near=False):
     magnet.magnetization.eval()
     solver.run(2 * solver.timestep)
     solver.steps(2)
-    np.testing.assert_array_equal(magnet.magnetization.eval(), expected)
     assert solver.demag_stats == counts and counts["checks"] == 5 and counts["reused"] == 4
+    # run() may shorten its final dt by one rounding unit to reach its endpoint.
+    np.testing.assert_allclose(magnet.magnetization.eval(), expected,
+                               rtol=0, atol=2*np.finfo(expected.dtype).eps)
 
     for edit in (lambda: setattr(magnet, "msat", 7e5),
                  lambda: setattr(magnet, "magnetization", (1, 0, 0)),
@@ -211,24 +240,33 @@ def main():
     parser.add_argument("--times-ps", type=float, nargs="+", default=(1, 10, 100))
     parser.add_argument("--dt-ps", type=float, default=0.1)
     parser.add_argument("--cellsize-nm", type=float, default=2.0)
-    parser.add_argument("--atol", type=float, default=1e-6, help="Absolute B-field check tolerance in tesla")
-    parser.add_argument("--rtol", type=float, default=1e-4, help="Relative B-field check tolerance")
+    parser.add_argument("--atol", type=float, help="Override absolute B-field tolerance in tesla for both predictors")
+    parser.add_argument("--rtol", type=float, help="Override relative B-field tolerance for both predictors")
     parser.add_argument("--near", action="store_true", help="Use the exact 3x3x3 demag correction")
     parser.add_argument("--exact-only", action="store_true", help="Run the three exact timestep refinements only")
     parser.add_argument("--unchecked", action="store_true", help="Compare against the original unchecked predictor")
     parser.add_argument("--expect-retry", action="store_true", help="Require retry coverage (use with zero tolerances)")
     parser.add_argument("--max-error", type=float, help="Optional maximum vector-error limit against the fine reference")
+    parser.add_argument("--max-predictor-error", type=float, help="Maximum vector error against exact demag at the same dt")
+    parser.add_argument("--predictors", nargs="+", choices=("polynomial", "subspace"), default=("polynomial",))
+    parser.add_argument("--audit-subspace", action="store_true", help="Check every skipped subspace field against an exact solve")
+    parser.add_argument("--trace-points", type=int, default=0, help="Save full states at this many matched checkpoints along each trajectory")
     parser.add_argument("--output", type=Path, default=Path("/tmp/demag-extrapolation-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")))
     args = parser.parse_args()
     if min(args.grid) < 1 or not np.isfinite(args.dt_ps) or args.dt_ps <= 0:
         parser.error("Grid dimensions and dt must be positive")
-    if args.max_error is not None and (not np.isfinite(args.max_error) or args.max_error < 0):
-        parser.error("--max-error must be finite and nonnegative")
+    if args.trace_points < 0:
+        parser.error("trace-points must be nonnegative")
+    for limit in (args.max_error, args.max_predictor_error):
+        if limit is not None and (not np.isfinite(limit) or limit < 0):
+            parser.error("Error limits must be finite and nonnegative")
+    if "subspace" in args.predictors and (args.near or args.unchecked or args.expect_retry):
+        parser.error("Subspace validation uses self-cell correction and per-stage checks, without step retries")
     for time in args.times_ps:
         steps = time / args.dt_ps
         if not np.isfinite(steps) or steps < 6 or not np.isclose(steps, round(steps), rtol=0, atol=1e-8):
             parser.error("Each time must be an integer multiple of dt and at least six steps")
-    if any(not np.isfinite(v) or v < 0 for v in (args.atol, args.rtol)) or not (0 < args.cellsize_nm < float("inf")):
+    if any(v is not None and (not np.isfinite(v) or v < 0) for v in (args.atol, args.rtol)) or not (0 < args.cellsize_nm < float("inf")):
         parser.error("Tolerances must be finite and nonnegative; cellsize must be positive")
     if args.expect_retry and args.exact_only:
         parser.error("--expect-retry requires extrapolation")
@@ -236,8 +274,6 @@ def main():
         parser.error("--expect-retry requires checks")
     os.environ["MUMAXPLUS_DEMAG_NEAR"] = str(int(args.near))
     os.environ["MUMAXPLUS_DEMAG_CHECK"] = "0" if args.unchecked else "1"
-    os.environ["MUMAXPLUS_DEMAG_ATOL"] = str(args.atol)
-    os.environ["MUMAXPLUS_DEMAG_RTOL"] = str(args.rtol)
     rank = int(os.environ.get("OMPI_COMM_WORLD_RANK", "0"))
     if args.multigpu and int(os.environ.get("OMPI_COMM_WORLD_SIZE", "1")) != 2:
         parser.error("Use two MPI ranks with --multigpu")
@@ -262,7 +298,7 @@ def main():
         return
     if args.case.startswith("standard4") and not args.initial_state:
         parser.error("Standard Problem 4 requires --initial-state from --prepare-sp4")
-    os.environ["MUMAXPLUS_PROFILE_STEPS"] = "1"
+    os.environ.setdefault("MUMAXPLUS_PROFILE_STEPS", "0")
     nx, ny, nz = args.grid
     geometry = np.ones((nz, ny, nx), dtype=bool)
     cellsize = (500e-9 / nx, 125e-9 / ny, 3e-9 / nz) if args.case.startswith("standard4") else (args.cellsize_nm * 1e-9,) * 3
@@ -275,36 +311,55 @@ def main():
                         initial_sha256=hashlib.sha256(args.initial_state.read_bytes()).hexdigest() if args.initial_state else None,
                         bias={"standard4a": (-0.0246, 0.0043, 0), "standard4b": (-0.0355, -0.0063, 0), "reversal": (-0.15, 0.03, 0.005), "domain_wall": (0.02, 0.003, 0), "spin_wave": (0.1, 0, 0)}.get(args.case, (-0.0246, 0.0043, 0.002)),
                         max_error=args.max_error, checked=not args.unchecked,
+                        max_predictor_error=args.max_predictor_error,
+                        predictors=args.predictors, audit_subspace=args.audit_subspace,
+                        trace_points=args.trace_points,
+                        profiling=os.environ["MUMAXPLUS_PROFILE_STEPS"] != "0",
                         atol=args.atol, rtol=args.rtol, near=args.near,
+                        tolerances={p: demag_tolerances(p, args.atol, args.rtol) for p in args.predictors},
                         materials="two materials" if args.case == "material" else "uniform",
                         alpha=0.02 if args.case.startswith("standard4") else 0.005 if args.case == "spin_wave" else (0.03 if args.case == "material" else 0.1))
         (args.output / "settings.json").write_text(json.dumps(metadata, indent=2) + "\n")
         print(f"Snapshots and errors: {args.output}", flush=True)
     if args.lifecycle:
+        os.environ["MUMAXPLUS_DEMAG_SUBSPACE"] = "0"
+        profiling = os.environ["MUMAXPLUS_PROFILE_STEPS"]
         os.environ["MUMAXPLUS_PROFILE_STEPS"] = "0"
         check_lifecycle(args.near)
-        os.environ["MUMAXPLUS_PROFILE_STEPS"] = "1"
+        os.environ["MUMAXPLUS_PROFILE_STEPS"] = profiling
         print(f"rank={rank} history lifecycle: PASS", flush=True)
     rows = []
     rank_records = []
-    failed = False
+    failures = []
     for endpoint, time_ps in enumerate(sorted(set(args.times_ps))):
         states = {}
+        traces = {}
         # Fine reference first; all remaining comparisons use this same state.
-        for mode, refinement in [("exact", 4), ("exact", 2), ("exact", 1),
-                                 ("extrapolated", 2), ("extrapolated", 1)]:
-            enabled = mode == "extrapolated"
+        predictors = ["extrapolated" if p == "polynomial" else p for p in dict.fromkeys(args.predictors)]
+        runs = [("exact", 4), ("exact", 2), ("exact", 1)]
+        runs += [(mode, refinement) for mode in predictors for refinement in (2, 1)]
+        for mode, refinement in runs:
+            enabled = mode != "exact"
             if enabled and args.exact_only:
                 continue
             os.environ["MUMAXPLUS_EXTRAPOLATE_DEMAG"] = str(int(enabled))
+            atol, rtol = demag_tolerances(mode, args.atol, args.rtol)
+            os.environ["MUMAXPLUS_DEMAG_ATOL"] = str(atol)
+            os.environ["MUMAXPLUS_DEMAG_RTOL"] = str(rtol)
+            os.environ["MUMAXPLUS_DEMAG_SUBSPACE"] = str(int(mode == "subspace"))
+            os.environ["MUMAXPLUS_SUBSPACE_AUDIT"] = str(int(mode == "subspace" and args.audit_subspace))
             world, magnet, solver = make_case(args.grid, args.case, args.cellsize_nm, args.initial_state)
             solver.timestep = args.dt_ps * 1e-12 / refinement
             count = round(time_ps / args.dt_ps) * refinement
-            stats = advance(solver, count, details=True)
+            stats, trace = advance_trace(solver, magnet, count, refinement, args.trace_points)
             exact, predicted = stats["exact"], stats["predicted"]
             checks, retries = stats["checks"], stats["retries"]
             expected = 6 * (count + retries) + 2 * checks
-            if enabled and (predicted == 0 or exact + predicted + stats["reused"] != expected or
+            if mode == "subspace":
+                correct_count = exact == 6*count if args.audit_subspace else exact+predicted == 6*count
+                if not correct_count or checks != 6*count or retries:
+                    raise RuntimeError(f"rank={rank}: subspace activation or field audit failed: {stats}")
+            elif enabled and (predicted == 0 or exact + predicted + stats["reused"] != expected or
                             (not args.unchecked and checks == 0)):
                 raise RuntimeError(f"rank={rank}: predictor did not activate; rebuild/check eligibility")
             if enabled and args.expect_retry and retries == 0:
@@ -317,7 +372,15 @@ def main():
             m = magnet.magnetization.eval()
             if not np.isfinite(m).all():
                 raise RuntimeError(f"Nonfinite state: {mode}, {time_ps} ps")
+            norm_states = m[None] if trace is None else trace
+            norm_error = float(np.max(np.abs(np.linalg.norm(norm_states.astype(np.float64), axis=1)[:, geometry]-1)))
+            if not np.isfinite(norm_error) or norm_error > (2e-6 if FP_PRECISION == "SINGLE" else 1e-12):
+                raise RuntimeError(f"Magnetization normalization failed: {norm_error}")
             actual_time = float(solver.time)
+            clock_time = count * float(solver.timestep)
+            clock_tolerance = 64*np.finfo(float).eps*count*max(abs(clock_time), float(solver.timestep))
+            if abs(actual_time-clock_time) > clock_tolerance:
+                raise RuntimeError(f"Integration clock differs from requested step count: {actual_time} vs {clock_time}")
             if not np.isclose(actual_time, time_ps * 1e-12, rtol=1e-4, atol=1e-20):
                 raise RuntimeError(f"Endpoint mismatch: {actual_time} versus {time_ps * 1e-12}")
             if rank == 0:
@@ -326,14 +389,24 @@ def main():
                          time=actual_time, target_time=time_ps * 1e-12, steps=count, precision=FP_PRECISION,
                          dt=solver.timestep, grid=args.grid, cellsize=cellsize,
                          case=args.case, extrapolated=enabled, exact_evaluations=exact,
-                         predicted_evaluations=predicted, checks=checks, retries=retries, check_ratio=stats["check_ratio"])
+                         predicted_evaluations=predicted, checks=checks, retries=retries,
+                         check_ratio=np.nan if stats["check_ratio"] is None else stats["check_ratio"])
                 mean_m = m.astype(np.float64)[:, geometry].mean(axis=1)
                 states[mode, refinement] = m
+                traces[mode, refinement] = trace
+                if trace is not None:
+                    np.save(args.output / f"{label}-trajectory.npy", trace)
                 comparisons = [("fine_reference", states["exact", 4])]
                 if enabled:
                     comparisons.append(("exact_same_dt", states["exact", refinement]))
                 for comparison, reference in comparisons:
                     maximum, rms = errors(m, reference, geometry)
+                    trace_max, trace_rms = maximum, rms
+                    if trace is not None:
+                        reference_trace = traces["exact", 4 if comparison == "fine_reference" else refinement]
+                        trace_errors = [errors(a, b, geometry) for a, b in zip(trace, reference_trace)]
+                        trace_max = max(value[0] for value in trace_errors)
+                        trace_rms = float(np.sqrt(np.mean([value[1]**2 for value in trace_errors])))
                     if args.expect_retry and comparison == "exact_same_dt" and maximum > 2e-6:
                         raise RuntimeError("Zero-tolerance retry diverged from exact same-dt control")
                     rows.append(dict(time_ps=time_ps, actual_time_s=actual_time,
@@ -341,9 +414,13 @@ def main():
                                      mean_mx=mean_m[0], mean_my=mean_m[1], mean_mz=mean_m[2],
                                      comparison=comparison, max_error=maximum,
                                      rms_error=rms, exact_evaluations=exact,
+                                     trajectory_max_error=trace_max, trajectory_rms_error=trace_rms,
+                                     norm_error=norm_error,
                                      predicted_evaluations=predicted, checks=checks, retries=retries, check_ratio=stats["check_ratio"]))
-                    if comparison == "fine_reference" and args.max_error is not None:
-                        failed |= maximum > args.max_error
+                    limit = args.max_error if comparison == "fine_reference" else args.max_predictor_error
+                    if limit is not None and max(maximum, trace_max) > limit:
+                        failures.append(dict(time_ps=time_ps, mode=mode, dt_ps=args.dt_ps/refinement,
+                                             comparison=comparison, max_error=max(maximum, trace_max), limit=limit))
                     print(f"{time_ps:g} ps {mode} dt={args.dt_ps / refinement:g} ps "
                           f"vs {comparison}: max={maximum:.3e} rms={rms:.3e} "
                           f"exact/predicted={exact}/{predicted} checks/retries={checks}/{retries} mean_mx={mean_m[0]:.5f}", flush=True)
@@ -354,10 +431,15 @@ def main():
             del solver, magnet, world
     (args.output / f"rank-{rank}-stats.json").write_text(json.dumps(rank_records, indent=2) + "\n")
     if rank == 0:
-        if failed:
+        validation = dict(predictors=args.predictors, audit_subspace=args.audit_subspace,
+                          max_error=args.max_error, max_predictor_error=args.max_predictor_error,
+                          failures=failures, passed=not failures,
+                          accuracy_gated=not args.exact_only and args.max_error is not None and args.max_predictor_error is not None)
+        (args.output / "validation.json").write_text(json.dumps(validation, indent=2)+"\n")
+        if failures:
             raise SystemExit("FAIL: requested error limit exceeded; see errors.csv")
         print("State capture and comparisons complete. " +
-              ("Error limit PASS." if args.max_error is not None else
+              ("Error limits PASS." if args.max_error is not None or args.max_predictor_error is not None else
                "No accuracy threshold imposed; inspect convergence in errors.csv."))
 
 

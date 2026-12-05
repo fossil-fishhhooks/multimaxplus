@@ -18,6 +18,8 @@ add_library(physics STATIC
     demag.hpp
     demagextrapolation.cu
     demagextrapolation.hpp
+    demagsubspace.cu
+    demagsubspace.hpp
     newellasymptotic.cu
     newellasymptotic.hpp
     dmi.cu

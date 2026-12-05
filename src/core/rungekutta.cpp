@@ -5,10 +5,6 @@
 #include <vector>
 #include <iostream>
 #include <sstream>
-#include <cstdlib>
-#include <fstream>
-#include <iomanip>
-#include <stdexcept>
 
 #include "butchertableau.hpp"
 #include "datatypes.hpp"
@@ -24,34 +20,6 @@
 #include "cudaerror.hpp"
 #include <mpi.h>
 #include "slabops.hpp"
-#include "demag.hpp"
-#include "ferromagnet.hpp"
-
-// Untimed, single-GPU stage capture for benchmarks/capture_demag.py.
-static void captureDemagStage(const DynamicEquation& eq, int stage) {
-  const char* directory = std::getenv("MUMAXPLUS_CAPTURE_DEMAG");
-  if (!directory || !*directory) return;
-  const auto* rhs = dynamic_cast<const FM_FieldQuantity*>(eq.rhs.get());
-  if (!rhs || !canExtrapolateDemag(eq))
-    throw std::invalid_argument("Demag capture requires a deterministic ordinary ferromagnet without PBC.");
-  const auto* magnet = rhs->source();
-  const auto& solver = magnet->world()->timesolver();
-  if (magnet->world()->session().multiGpuEnabled() || solver.hasAdaptiveTimeStep() ||
-      solver.demagSettings().enabled || solver.equations().size() != 1)
-    throw std::invalid_argument("Demag capture requires one magnet, one GPU, fixed dt and exact demag.");
-  static size_t index = 0;
-  std::ostringstream path;
-  path << directory << "/stage-" << std::setfill('0') << std::setw(6) << index++ << ".bin";
-  std::ofstream file(path.str(), std::ios::binary);
-  const double header[] = {solver.time(), double(stage)};
-  file.write(reinterpret_cast<const char*>(header), sizeof(header));
-  const auto m = magnet->magnetization()->field().getData();
-  const auto field = evalDemagField(magnet).getData();
-  file.write(reinterpret_cast<const char*>(m.data()), m.size() * sizeof(real));
-  file.write(reinterpret_cast<const char*>(field.data()), field.size() * sizeof(real));
-  file.close();
-  if (!file) throw std::runtime_error("Could not write demag stage capture: " + path.str());
-}
 
 RungeKuttaStepper::RungeKuttaStepper(TimeSolver* solver, RKmethod method)
     : butcher_(ButcherTableau::get(method)), method_(method),
@@ -252,7 +220,6 @@ RungeKuttaStepper::RungeKuttaStageExecutor::RungeKuttaStageExecutor(
 }
 
 void RungeKuttaStepper::RungeKuttaStageExecutor::setStageK(int stage) {
-  captureDemagStage(eq_, stage);
   if (stepper.demagPredictor_)
     k[stage] = evalRkTorque(eq_, localMagnet_ != nullptr, stepper.demagPredictor_.get());
   else k[stage] = localMagnet_ ? evalLocalTorque(eq_) : eq_.rhs->eval();
