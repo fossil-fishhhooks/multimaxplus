@@ -345,3 +345,31 @@ def test_remove_time_terms_updates_gpu_field(test_parameters, name, base, term, 
     assert not parameter.is_dynamic
     np.testing.assert_allclose(magnet.anisotropy_field.eval(), expected,
                                rtol=1e-6, atol=1e-8)
+
+
+@pytest.mark.parametrize("name, value", [
+    ("ku1", 2e5),
+    ("bias_magnetic_field", (0.01, 0.02, 0.03)),
+])
+@pytest.mark.parametrize("as_function", [False, True])
+def test_uniform_parameter_on_shaped_magnet(name, value, as_function):
+    y, x = np.mgrid[:8, :8] - 3.5
+    geometry = ((x*x + y*y) < 16)[None, ...]
+    assert not geometry.ravel()[0]
+    world = World((5e-9, 5e-9, 5e-9))
+    magnet = Ferromagnet(world, Grid((8, 8, 1)), geometry=geometry)
+    parameter = getattr(magnet, name)
+    components = np.asarray(value).reshape(-1, 1, 1, 1)
+    values = np.broadcast_to(components, (parameter.ncomp, *magnet.grid.shape)).copy()
+    parameter.set((lambda x, y, z: value) if as_function else values)
+
+    assert parameter.is_uniform
+    actual = parameter.eval()
+    np.testing.assert_allclose(actual[:, geometry], values[:, geometry], rtol=1e-6)
+    np.testing.assert_array_equal(actual[:, ~geometry], 0)
+
+    # A genuinely nonuniform array must still retain its cell values.
+    values[:, geometry] *= np.linspace(1, 2, geometry.sum())
+    parameter.set(values)
+    assert not parameter.is_uniform
+    np.testing.assert_allclose(parameter.eval()[:, geometry], values[:, geometry], rtol=1e-6)

@@ -32,8 +32,9 @@ void Parameter::set(real value) {
 
 void Parameter::set(const Field& values) {
   system_->world()->invalidateDemagHistory();
-  if (isUniformField(values)) {
-    real* value = values.device_ptr(0);
+  int firstCell;
+  if (isUniformField(values, &firstCell)) {
+    real* value = values.device_ptr(0) + firstCell;
     checkCudaError(
         cudaMemcpy(&uniformValue_, value, sizeof(real), cudaMemcpyDeviceToHost));
     if (staticField_) {
@@ -136,10 +137,11 @@ void VectorParameter::set(real3 value) {
 
 void VectorParameter::set(const Field& values) {
   system_->world()->invalidateDemagHistory();
-  if (isUniformField(values)) {
-    real* valueX = values.device_ptr(0);
-    real* valueY = values.device_ptr(1);
-    real* valueZ = values.device_ptr(2);
+  int firstCell;
+  if (isUniformField(values, &firstCell)) {
+    real* valueX = values.device_ptr(0) + firstCell;
+    real* valueY = values.device_ptr(1) + firstCell;
+    real* valueZ = values.device_ptr(2) + firstCell;
 
     checkCudaError(
         cudaMemcpy(&uniformValue_.x, valueX, sizeof(real), cudaMemcpyDeviceToHost));
