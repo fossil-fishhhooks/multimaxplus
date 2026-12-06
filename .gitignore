@@ -19,3 +19,4 @@ test/*.ovf
 docs/diagrams/puml
 examples/bench.txt
 docs/_static/bench.html
+ideas/
