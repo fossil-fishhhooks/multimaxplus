@@ -93,7 +93,7 @@ accepted check field can be reused at the next step. Compatible consecutive
 ``steps()`` and ``run()`` calls retain history, including across read-only
 snapshots. Public field evaluations still return exact fields.
 
-Supported prediction cases use fixed-step Fehlberg, one ordinary ferromagnet,
+Supported prediction cases use fixed-step Fehlberg or Tsit5, one ordinary ferromagnet,
 static saturation magnetization, no periodic boundaries and no coupled elastic
 motion. Anisotropy, DMI and spatial or time-dependent applied fields are supported.
 Adaptive stepping, after-step callbacks and unsupported models use exact demag.
@@ -104,6 +104,20 @@ The tolerances control an endpoint field comparison, not accumulated
 magnetization error or switching time. Compare against finer exact trajectories
 for a new problem. Double precision is recommended for strict accuracy work;
 see :doc:`validation` for the tested scope and single-precision limitations.
+
+Choosing Tsit5
+--------------
+
+``solver.set_method("Tsit5")`` selects the Tsitouras 5(4) method. Fehlberg remains
+the default. Tsit5 uses FSAL reuse for deterministic ordinary-ferromagnet
+stepping with exact fields. State or parameter edits invalidate the cached
+starting derivative. Stochastic, custom-equation and after-step callback paths
+compute every stage. Data captured by a Python function require explicit
+invalidation after an external edit, as for predictor history.
+
+Tsit5 also supports the existing fixed-step demag predictor, with the separate
+endpoint check unchanged. FSAL reuse is disabled while prediction is active;
+its seven stages are evaluated until endpoint-field integration is added.
 
 History and counters
 --------------------

@@ -77,6 +77,8 @@ const ButcherTableau& ButcherTableau::get(RKmethod method) {
       return ButcherTableau::Fehlberg;
     case RKmethod::DORMAND_PRINCE:
       return ButcherTableau::DormandPrince;
+    case RKmethod::TSIT5:
+      return ButcherTableau::Tsit5;
     default:  // TODO: handle this better
       std::cerr << "Method is not implemented, Dormand Prince method is "
                    "used instead"
@@ -219,4 +221,31 @@ const ButcherTableau ButcherTableau::DormandPrince = []() {
   weights2[5] = 187. / 2100.;
   weights2[6] = 1. / 40.;
   return ButcherTableau(nodes, rkMatrix, weights1, weights2, order1, order2);
+}();
+
+// Tsitouras 5(4), with FSAL. Coefficients from OrdinaryDiffEqTsit5,
+// tsit_tableaus.jl; Tsitouras, Comput. Math. Appl. 62 (2011), 770-775.
+const ButcherTableau ButcherTableau::Tsit5 = []() {
+  std::vector<real> nodes = {0, .161, .327, .9, .9800255409045097, 1, 1};
+  std::vector<std::vector<real>> rkMatrix = {
+      {},
+      {.161},
+      {-.008480655492356989, .335480655492357},
+      {2.8971530571054935, -6.359448489975075, 4.3622954328695815},
+      {5.325864828439257, -11.748883564062828, 7.4955393428898365,
+       -.09249506636175525},
+      {5.86145544294642, -12.92096931784711, 8.159367898576159,
+       -.071584973281401, -.028269050394068383},
+      {.09646076681806523, .01, .4798896504144996, 1.379008574103742,
+       -3.290069515436081, 2.324710524099774}};
+  auto weights1 = rkMatrix.back();
+  weights1.push_back(0);
+  const std::vector<real> difference = {
+      -.0017800110522257714, -.0008164344596567469, .007880878010261995,
+      -.1447110071732629, .5823571654525552, -.45808210592918697,
+      .015151515151515152};
+  auto weights2 = weights1;
+  for (size_t i = 0; i < weights2.size(); ++i)
+    weights2[i] += difference[i];
+  return ButcherTableau(nodes, rkMatrix, weights1, weights2, 5, 4);
 }();

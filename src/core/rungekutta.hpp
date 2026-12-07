@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "butchertableau.hpp"
@@ -28,6 +29,10 @@ class RungeKuttaStepper : public Stepper {
   std::unique_ptr<DemagExtrapolator> demagPredictor_;
   std::uint64_t historyRevision_ = 0;
   int historyLocal_ = 0;
+  std::vector<Field> fsalK_;
+  std::uint64_t fsalRevision_ = 0;
+  double fsalTime_ = 0;
+  int fsalLocal_ = 0;
   // Coefficients stay unchanged until a different RK stepper is created.
   std::vector<GpuBuffer<real>> stageWeightsGpu_;
   GpuBuffer<real> finalWeightsGpu_, errorWeightsGpu_;
@@ -36,16 +41,19 @@ class RungeKuttaStepper : public Stepper {
 
 class RungeKuttaStepper::RungeKuttaStageExecutor {
  public:
-  RungeKuttaStageExecutor(DynamicEquation, const RungeKuttaStepper&, bool localRk);
+  RungeKuttaStageExecutor(DynamicEquation, const RungeKuttaStepper&, bool localRk,
+                         bool reuseFirstStage, Field firstStage);
 
   void setStageK(int);
   void setStageX(int);
   void setFinalX();
   void resetX();
   real getError() const;
+  Field takeLastStage() { return std::move(k.back()); }
 
  private:
   void gatherStage() const;
+  bool reuseFirstStage_;
   const Ferromagnet* localMagnet_ = nullptr;
   std::optional<PhysicalSlab> slab_;
   Field x0;

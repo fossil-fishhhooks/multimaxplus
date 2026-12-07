@@ -129,7 +129,7 @@ class TimeSolver:
         self._impl.invalidate_demag_history()
 
     def set_method(self, method_name):
-        """Set the Runga Kutta method used by the time solver.
+        """Set the Runge Kutta method used by the time solver.
 
         Implemented methods are:
 
@@ -138,8 +138,11 @@ class TimeSolver:
         * 'CashKarp'
         * 'Fehlberg'
         * 'DormandPrince'
+        * 'Tsit5'
 
-        The default and recommended Runge Kutta method is 'Fehlberg'.
+        The default Runge Kutta method is 'Fehlberg'. Tsit5 reuses the last
+        derivative for deterministic exact-field stepping. FSAL reuse is disabled
+        during demag prediction and when after-step callbacks are installed.
         """
         self._impl.set_method(method_name)
 
