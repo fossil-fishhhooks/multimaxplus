@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Quantities &#8212; mumax⁺</title>
+    <title>Quantities &#8212; multimaxplus</title>
   
   
   
@@ -27,21 +27,21 @@
   </noscript>
   
   <!-- Loaded before other Sphinx assets -->
-  <link href="../_static/styles/theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
-<link href="../_static/styles/pydata-sphinx-theme.css?digest=8878045cc6db502f8baf" rel="stylesheet" />
+  <link href="../_static/styles/theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
+<link href="../_static/styles/pydata-sphinx-theme.css?digest=90905a2f556bf617f1a9" rel="stylesheet" />
 
     <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="../_static/styles/sphinx-book-theme.css?v=3c74b3bc" />
+    <link rel="stylesheet" type="text/css" href="../_static/styles/sphinx-book-theme.css?v=4418a689" />
     <link rel="stylesheet" type="text/css" href="../_static/copybutton.css?v=76b2166b" />
-    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../_static/sphinx-design.min.css?v=6a604523" />
     <link rel="stylesheet" type="text/css" href="../_static/logo.css?v=81431fe9" />
     <link rel="stylesheet" type="text/css" href="../_static/custom.css?v=d6fc788c" />
   
   <!-- So that users can add custom icons -->
-  <script src="../_static/scripts/fontawesome.js?digest=8878045cc6db502f8baf"></script>
+  <script defer src="../_static/scripts/fontawesome.js?digest=90905a2f556bf617f1a9"></script>
   <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf" />
-<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf" />
+  <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9" />
+<link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9" />
 
     <script src="../_static/documentation_options.js?v=778ca11c"></script>
     <script src="../_static/doctools.js?v=fd6eb6e6"></script>
@@ -49,12 +49,11 @@
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../_static/copybutton.js?v=f281be69"></script>
     <script src="../_static/scripts/sphinx-book-theme.js?v=fab101a9"></script>
-    <script src="../_static/design-tabs.js?v=f930bc37"></script>
+    <script data-sd-tabs-storage-prefix="sphinx-design-tab-id-" src="../_static/design-tabs.js?v=fcb327ea"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'diagrams/quantities';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <script async="async" src="https://www.googletagmanager.com/gtag/js?id=G-YEPT1QRBRH"></script>
     <script src="../_static/google-analytics.js?v=27e7bdd4"></script>
-    <script src="../_static/js/svg-pan-zoom.min.js"></script>
-    <script src="../_static/js/setup-pan-zoom.js"></script>
     <link rel="icon" href="../_static/nimble-plus.png"/>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
@@ -63,21 +62,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="docsearch:language" content="en"/>
   <meta name="docsearch:version" content="" />
-    <meta name="docbuild:last-update" content="2026-10-19, v1.2.2"/>
+    <meta name="docbuild:last-update" content="2026-12-07, v1.2.2"/>
+  
+    
+    <script src="../_static/searchtools.js"></script>
+    <script src="../_static/language_data.js"></script>
+    <script src="../searchindex.js"></script>
+  
   </head>
-  
-  
-  <body data-bs-spy="scroll" data-bs-target=".bd-toc-nav" data-offset="180" data-bs-root-margin="0px 0px -60%" data-default-mode="">
-
+  <body data-default-mode="">
   
   
   <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
   
   <div id="pst-scroll-pixel-helper"></div>
   
   <button type="button" class="btn rounded-pill" id="pst-back-to-top">
     <i class="fa-solid fa-arrow-up"></i>Back to top</button>
-
+  
+  
+  
   
   <dialog id="pst-search-dialog">
     
@@ -103,7 +108,47 @@
 </div>
 
   
-    <header class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+</div>
+
     </header>
   
 
@@ -142,8 +187,8 @@
       
     
     
-    <img src="../_static/nimble-plus.png" class="logo__image only-light" alt="mumax⁺ - Home"/>
-    <img src="../_static/nimble-plus.png" class="logo__image only-dark pst-js-only" alt="mumax⁺ - Home"/>
+    <img src="../_static/nimble-plus.png" class="logo__image only-light" alt="multimaxplus - Home"/>
+    <img src="../_static/nimble-plus.png" class="logo__image only-dark pst-js-only" alt="multimaxplus - Home"/>
   
   
 </a></div>
@@ -158,8 +203,7 @@
           
           
           
-          <a href="https://www.ugent.be/we/solidstatesciences/dynamat/en" title="DyNaMat research group" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-university fa-lg" aria-hidden="true"></i>
-            <span class="sr-only">DyNaMat research group</span></a>
+          <a href="https://www.ugent.be/we/solidstatesciences/dynamat/en" title="DyNaMat research group" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-university fa-lg" aria-hidden="true"></i><span class="visually-hidden">DyNaMat research group</span></a>
         </li>
         <li class="nav-item">
           
@@ -170,8 +214,7 @@
           
           
           
-          <a href="https://github.com/mumax/plus" title="GitHub repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github fa-lg" aria-hidden="true"></i>
-            <span class="sr-only">GitHub repository</span></a>
+          <a href="https://github.com/fossil-fishhhooks/multimaxplus" title="GitHub repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fab fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub repository</span></a>
         </li>
         <li class="nav-item">
           
@@ -182,8 +225,7 @@
           
           
           
-          <a href="https://www.nature.com/articles/s41524-025-01893-y" title="Paper" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-file-alt fa-lg" aria-hidden="true"></i>
-            <span class="sr-only">Paper</span></a>
+          <a href="https://www.nature.com/articles/s41524-025-01893-y" title="Paper" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fas fa-file-alt fa-lg" aria-hidden="true"></i><span class="visually-hidden">Paper</span></a>
         </li>
 </ul></div>
         <div class="sidebar-primary-item">
@@ -195,10 +237,16 @@
 </button></div>
         <div class="sidebar-primary-item"><nav class="bd-links bd-docs-nav" aria-label="Main">
     <div class="bd-toc-item navbar-nav active">
-        <ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
-</ul>
+        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting started</span></p>
 <ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../install.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../running.html">Running simulations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../configuration.html">Configuration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../validation.html">Performance and validation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../development.html">Development and testing</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference and examples</span></p>
+<ul class="current nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../api.html">API</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../_api/mumaxplus/mumaxplus.World.html">World</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../_api/mumaxplus/mumaxplus.Grid.html">Grid</a></li>
@@ -229,8 +277,6 @@
 </details></li>
 </ul>
 </details></li>
-</ul>
-<ul class="nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../tutorial.html">Tutorials</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../tutorial/magnetization.html">Setting a magnetization configuration</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../tutorial/geometry.html">Geometry</a></li>
@@ -242,8 +288,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../tutorial/plot_field.html">The <code class="docutils literal notranslate"><span class="pre">plot_field</span></code> function</a></li>
 </ul>
 </details></li>
-</ul>
-<ul class="nav bd-sidenav">
 <li class="toctree-l1 has-children"><a class="reference internal" href="../examples.html">Examples</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../examples/stdp2.html">Standard Problem #2</a></li>
 <li class="toctree-l2"><a class="reference internal" href="../examples/stdp_DW_pinning.html">Standard Problem: Domain Wall Pinning</a></li>
@@ -254,8 +298,6 @@
 <li class="toctree-l2"><a class="reference internal" href="../examples/moving_window.html">Moving simulation window</a></li>
 </ul>
 </details></li>
-</ul>
-<ul class="current nav bd-sidenav">
 <li class="toctree-l1 current active has-children"><a class="reference internal" href="../class_diagrams.html">Class Diagrams</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul class="current">
 <li class="toctree-l2 current active"><a class="current reference internal" href="#">Quantities</a></li>
 <li class="toctree-l2"><a class="reference internal" href="magnetics.html">Magnetics</a></li>
@@ -329,11 +371,18 @@
 
 
 
-<button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button pst-js-only" aria-label="Color mode" data-bs-title="Color mode"  data-bs-placement="bottom" data-bs-toggle="tooltip">
-  <i class="theme-switch fa-solid fa-sun                fa-lg" data-mode="light" title="Light"></i>
-  <i class="theme-switch fa-solid fa-moon               fa-lg" data-mode="dark"  title="Dark"></i>
-  <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg" data-mode="auto"  title="System Settings"></i>
-</button>
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
+  </ul>
+</div>
 
 
 <button class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
@@ -367,314 +416,7 @@
   <section id="quantities">
 <h1>Quantities<a class="headerlink" href="#quantities" title="Link to this heading">#</a></h1>
 <p>UML diagram of <code class="docutils literal notranslate"><span class="pre">CuField</span></code>, <code class="docutils literal notranslate"><span class="pre">CuParameter</span></code>, <code class="docutils literal notranslate"><span class="pre">CuVectorParameter</span></code>, <code class="docutils literal notranslate"><span class="pre">DynamicParameter</span></code>, <code class="docutils literal notranslate"><span class="pre">Field</span></code>, <code class="docutils literal notranslate"><span class="pre">FieldQuantity</span></code>, <code class="docutils literal notranslate"><span class="pre">FieldQuantityEvaluator</span></code>, <code class="docutils literal notranslate"><span class="pre">InterParameter</span></code>, <code class="docutils literal notranslate"><span class="pre">NormalizedVariable</span></code>, <code class="docutils literal notranslate"><span class="pre">Parameter</span></code>, <code class="docutils literal notranslate"><span class="pre">ScalarQuantity</span></code>, <code class="docutils literal notranslate"><span class="pre">ScalarQuantityEvaluator</span></code>, <code class="docutils literal notranslate"><span class="pre">Variable</span></code>, <code class="docutils literal notranslate"><span class="pre">VectorParameter</span></code>.</p>
-<p class="plantuml">
-<img src="../_images/plantuml-05874fd6106191efe2f8c934408ba93d96ec4eaf.svg" alt="&#64;startuml
-!theme vibrant
-package Legend {
-  class Class
-  abstract class Abstract
-  class Template &lt;T&gt;
-  class Visibility {
-    +public method()
-    -private field
-    -private method()
-    #protected field
-    #protected method()
-  }
-  Class -[hidden]-&gt; Extension
-  Abstract -[hidden]-&gt; Extension
-  Template -[hidden]-&gt; Extension
-  Visibility &lt;|-- Extension : Extension
-  Visibility o-- Aggregation : Aggregation
-  Visibility --&gt; Dependency : Dependency
-  Visibility ..&gt; WeakDependency : Weak dependency
-}
-abstract &quot;FieldQuantity&quot; as C_0014123741854927318795
-abstract C_0014123741854927318795 {
-+addToField(Field &amp;) const : void
-+assuredZero() const : bool
-+average() const : std::vector&lt;real&gt;
-{abstract} +eval() const = 0 : Field
-+getRGB() const : Field
-+grid() const : Grid
-+name() const : std::string
-{abstract} +ncomp() const = 0 : int
-{abstract} +system() const = 0 : std::shared_ptr&lt;const System&gt;
-+unit() const : std::string
-+world() const : const World *
-__
-}
-class &quot;Field&quot; as C_0001251917005474930534
-class C_0001251917005474930534 {
-+operator=(Field &amp;&amp; other) : Field &amp;
-+operator=(const Field &amp; other) : Field &amp;
-..
-+operator+=(const Field &amp; other) : Field &amp;
-+operator+=(const FieldQuantity &amp; other) : Field &amp;
-+operator-=(const Field &amp; other) : Field &amp;
-+operator-=(const FieldQuantity &amp; other) : Field &amp;
-+operator=(const FieldQuantity &amp; other) : Field &amp;
-..
--allocate() : void
-+clear() : void
-+cu() const : CuField
-+device_ptr(int comp) const : real *
-+empty() const : bool
-+eval() const : Field
--free() : void
-+getData(real * buffer) const : void
-+getData() const : std::vector&lt;real&gt;
-+makeZero() : void
-+ncomp() const : int
-+setData(const real * buffer) : void
-+setData(const std::vector&lt;real&gt; &amp; buffer) : void
-+setUniformComponent(int comp, real value) : void
-+setUniformComponentInRegion(unsigned int regionIdx, int comp, real value) : void
-+setUniformValue(real value) : void
-+setUniformValue(real3 value) : void
-+setUniformValueInRegion(unsigned int regionIdx, real value) : void
-+setUniformValueInRegion(unsigned int regionIdx, real3 value) : void
-+setZeroOutsideGeometry() : void
-+system() const : std::shared_ptr&lt;const System&gt;
--updateDevicePointersBuffer() : void
-__
--bufferPtrs_ : GpuBuffer&lt;real *&gt;
--buffers_ : std::vector&lt;GpuBuffer&lt;real&gt;&gt;
--ncomp_ : int
--system_ : std::shared_ptr&lt;const System&gt;
-}
-class &quot;CuField&quot; as C_0014716582864147230115
-class C_0014716582864147230115 {
-+cellInGeometry(int) const : bool
-+cellInGeometry(int3) const : bool
-+cellInGrid(int) const : bool
-+cellInGrid(int3) const : bool
-+cellInRegion(unsigned int, int) const : bool
-+cellInRegion(unsigned int, int3) const : bool
-+setValueInCell(int idx, int comp, real value) : void
-+setVectorInCell(int idx, real3 vec) : void
-+valueAt(int idx, int comp = 0) const : real
-+valueAt(int3 coo, int comp = 0) const : real
-+vectorAt(int idx) const : real3
-+vectorAt(int3 coo) const : real3
-+vectorAt(int idx, int3 comps) const : real3
-+vectorAt(int3 coo, int3 comps) const : real3
-__
-+ncomp : const int
--ptrs : real **
-+system : const CuSystem
-}
-class &quot;DynamicParameter&lt;T&gt;&quot; as C_0010947437502478217399
-class C_0010947437502478217399 {
-+operator=(const DynamicParameter&lt;T&gt; &amp;) : DynamicParameter&lt;T&gt; &amp;
-+operator=(const DynamicParameter&lt;T&gt; &amp;&amp;) noexcept : DynamicParameter&lt;T&gt; &amp;
-..
-+addTimeDependentTerm(const std::function&lt;T (real)&gt; &amp; term) : void
-+addTimeDependentTerm(const std::function&lt;T (real)&gt; &amp; term, const Field &amp; mask) : void
-#evalTimeDependentTerms(real t, Field &amp; p) const : void
-+isDynamic() const noexcept : bool
-+isUniform() const : bool
-+removeAllTimeDependentTerms() : void
-__
-#dynamicField_ : std::unique_ptr&lt;Field&gt;
-#time_dep_terms : std::vector&lt;std::pair&lt;std::function&lt;T (real)&gt;,Field&gt;&gt;
-}
-class &quot;Parameter&quot; as C_0012847937467449336415
-class C_0012847937467449336415 {
-+assuredZero() const : bool
-+cu() const : CuParameter
-+eval() const : Field
-+getUniformValue() const : real
-+isUniform() const : bool
-+name() const : std::string
-+ncomp() const : int
-+set(real value) : void
-+set(const Field &amp; values) : void
-+setInRegion(const unsigned int region_idx, real value) : void
-+system() const : std::shared_ptr&lt;const System&gt;
-+unit() const : std::string
-__
--name_ : std::string
--staticField_ : Field *
--system_ : std::shared_ptr&lt;const System&gt;
--uniformValue_ : real
--unit_ : std::string
-}
-class &quot;CuParameter&quot; as C_0010303864607174875856
-class C_0010303864607174875856 {
-+harmonicMean(int idx1, int idx2) const : real
-+isUniform() const : bool
-+valueAt(int idx) const : real
-+valueAt(int3 coo) const : real
-__
--dynamicValuesPtr : real *
-+system : const CuSystem
-+uniformValue : const real
--valuesPtr : real *
-}
-class &quot;VectorParameter&quot; as C_0011517759694512635304
-class C_0011517759694512635304 {
-+assuredZero() const : bool
-+cu() const : CuVectorParameter
-+eval() const : Field
-+getUniformValue() const : real3
-+isUniform() const : bool
-+name() const : std::string
-+ncomp() const : int
-+set(real3 value) : void
-+set(const Field &amp; values) : void
-+setInRegion(const unsigned int region_idx, real3 value) : void
-+system() const : std::shared_ptr&lt;const System&gt;
-+unit() const : std::string
-__
--name_ : std::string
--staticField_ : Field *
--system_ : std::shared_ptr&lt;const System&gt;
--uniformValue_ : real3
--unit_ : std::string
-}
-class &quot;CuVectorParameter&quot; as C_0017292176472034302132
-class C_0017292176472034302132 {
-+isUniform() const : bool
-+valueAt(int idx, int comp = 0) const : real
-+valueAt(int3 coo, int comp = 0) const : real
-+vectorAt(int idx) const : real3
-+vectorAt(int3 coo) const : real3
-__
-+system : const CuSystem
-+uniformValue : const real3
--xDynamicValuesPtr : real *
--xValuesPtr : real *
--yDynamicValuesPtr : real *
--yValuesPtr : real *
--zDynamicValuesPtr : real *
--zValuesPtr : real *
-}
-class &quot;InterParameter&quot; as C_0008511848810492809723
-class C_0008511848810492809723 {
-+assuredZero() const : bool
-+cu() const : CuInterParameter
-+eval() const : const std::vector&lt;real&gt;
-+getBetween(unsigned int i, unsigned int j) const : real
-+getIntraRegionValue() const : real
-+getUniformValue() const : real
-+isUniform() const : bool
-+name() const : std::string
-+ncomp() const : int
-+numberOfRegions() const : int
-+set(real value) : void
-+setBetween(unsigned int i, unsigned int j, real value) : void
--setBuffer(real value) : void
-+setIntraRegionValue(real value) : void
-+uniqueRegions() const : const std::vector&lt;unsigned int&gt;
-+unit() const : std::string
-__
--intraRegionValue_ : real
--name_ : std::string
--system_ : std::shared_ptr&lt;const System&gt;
--uniformValue_ : real
--unit_ : std::string
--valuesBuffer_ : GpuBuffer&lt;real&gt;
--valuesLimit_ : size_t
-}
-class &quot;Variable&quot; as C_0001446823530680837276
-class C_0001446823530680837276 {
-+operator=(const Field &amp; f) const : void
-+operator=(real val) const : void
-+operator=(real3 val) const : void
-..
-+eval() const : Field
-+field() const : const Field &amp;
-+name() const : std::string
-+ncomp() const : int
-+set(const Field &amp;) const : void
-+set(real) const : void
-+set(real3) const : void
-+setInRegion(const unsigned int, real) const : void
-+setInRegion(const unsigned int, real3) const : void
-+system() const : std::shared_ptr&lt;const System&gt;
-+unit() const : std::string
-__
-#field_ : Field *
--name_ : std::string
--unit_ : std::string
-}
-class &quot;NormalizedVariable&quot; as C_0012491383298540885044
-class C_0012491383298540885044 {
-+set(const Field &amp;) const : void
-+set(real) const : void
-+set(real3) const : void
-+setInRegion(const unsigned int, real) const : void
-+setInRegion(const unsigned int, real3) const : void
-__
-}
-abstract &quot;ScalarQuantity&quot; as C_0007116864000105277784
-abstract C_0007116864000105277784 {
-+assuredZero() const : bool
-{abstract} +eval() const = 0 : real
-+name() const : std::string
-+unit() const : std::string
-__
-}
-class &quot;FieldQuantityEvaluator&lt;T&gt;&quot; as C_0004413143321850459056
-class C_0004413143321850459056 {
-+operator()() const : Field
-..
-+assuredZero() const : bool
-+clone() : FieldQuantityEvaluator&lt;T&gt; *
-+eval() const : Field
-+name() const : std::string
-+ncomp() const : int
-+system() const : std::shared_ptr&lt;const System&gt;
-+unit() const : std::string
-__
--assuredZeroFunc_ : std::function&lt;bool (const T *)&gt;
--evalfunc_ : std::function&lt;Field (const T *)&gt;
--name_ : std::string
--ncomp_ : int
--ptr_ : const T *
--unit_ : std::string
-}
-class &quot;ScalarQuantityEvaluator&lt;T&gt;&quot; as C_0006640853835624860805
-class C_0006640853835624860805 {
-+assuredZero() const : bool
-+eval() const : real
-+name() const : std::string
-+unit() const : std::string
-__
--assuredZeroFunc_ : std::function&lt;bool (const T *)&gt;
--evalfunc_ : std::function&lt;real (const T *)&gt;
--name_ : std::string
--ptr_ : const T *
--unit_ : std::string
-}
-C_0014123741854927318795 ..&gt; C_0001251917005474930534
-C_0001251917005474930534 &lt;.. C_0014716582864147230115 : +&lt;&lt;friend&gt;&gt;
-C_0014123741854927318795 &lt;|-- C_0001251917005474930534
-C_0014716582864147230115 ..&gt; C_0001251917005474930534
-C_0010947437502478217399 o-- C_0001251917005474930534 : #dynamicField_
-C_0010947437502478217399 o-- C_0001251917005474930534 : #time_dep_terms
-C_0012847937467449336415 --&gt; C_0001251917005474930534 : -staticField_
-C_0012847937467449336415 &lt;.. C_0010303864607174875856 : +&lt;&lt;friend&gt;&gt;
-C_0014123741854927318795 &lt;|-- C_0012847937467449336415
-C_0010303864607174875856 ..&gt; C_0012847937467449336415
-C_0011517759694512635304 --&gt; C_0001251917005474930534 : -staticField_
-C_0011517759694512635304 &lt;.. C_0017292176472034302132 : +&lt;&lt;friend&gt;&gt;
-C_0014123741854927318795 &lt;|-- C_0011517759694512635304
-C_0017292176472034302132 ..&gt; C_0011517759694512635304
-C_0001446823530680837276 --&gt; C_0001251917005474930534 : #field_
-C_0014123741854927318795 &lt;|-- C_0001446823530680837276
-C_0012491383298540885044 ..&gt; C_0001251917005474930534
-C_0001446823530680837276 &lt;|-- C_0012491383298540885044
-C_0004413143321850459056 ..&gt; C_0001251917005474930534
-C_0004413143321850459056 ..&gt; C_0001251917005474930534 : -evalfunc_
-C_0014123741854927318795 &lt;|-- C_0004413143321850459056
-C_0007116864000105277784 &lt;|-- C_0006640853835624860805
-
-'Generated with clang-uml, version 0.6.2
-'LLVM version clang version 19.1.7 (https://github.com/conda-forge/clangdev-feedstock 3c5e7de432e909e225d8040e72a44724afb0c446)
-&#64;enduml
-"/></p>
+<img alt="../_images/plantuml-05874fd6106191efe2f8c934408ba93d96ec4eaf.svg" src="../_images/plantuml-05874fd6106191efe2f8c934408ba93d96ec4eaf.svg" />
 </section>
 
 
@@ -734,7 +476,7 @@ By the DyNaMat group, Ghent University, Belgium.
   
   <div class="footer-item">
     <p class="last-updated">
-  Last updated on 2026-10-19, v1.2.2.
+  Last updated on 2026-12-07, v1.2.2.
   <br/>
 </p>
   </div>
@@ -752,8 +494,8 @@ By the DyNaMat group, Ghent University, Belgium.
   </div>
   
   <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../_static/scripts/bootstrap.js?digest=8878045cc6db502f8baf"></script>
-<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=8878045cc6db502f8baf"></script>
+  <script defer src="../_static/scripts/bootstrap.js?digest=90905a2f556bf617f1a9"></script>
+<script defer src="../_static/scripts/pydata-sphinx-theme.js?digest=90905a2f556bf617f1a9"></script>
 
   <footer class="bd-footer">
   </footer>
