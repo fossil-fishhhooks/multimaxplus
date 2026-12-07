@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.abspath("../mumaxplus"))
 
 # -- Project information -----------------------------------------------------
 
-project = "mumax⁺"
+project = "multimaxplus"
 # "Diego De Gusem, Oleh Kozynets, Ian Lateur, Lars Moreels, Jeroen Mulkers"
 author = "the DyNaMat group, Ghent University, Belgium."
 release = "1.2.2"
@@ -79,7 +79,7 @@ templates_path = ['_templates']
 
 html_theme = "sphinx_book_theme"
 html_logo = "_static/nimble-plus.png"
-html_title = "mumax⁺"
+html_title = "multimaxplus"
 
 html_static_path = ['_static']
 html_css_files = ['logo.css', 'custom.css']
@@ -119,7 +119,7 @@ html_theme_options = {
         },
         {
             "name": "GitHub repository",
-            "url": "https://github.com/mumax/plus",  # GitHub repo
+            "url": "https://github.com/fossil-fishhhooks/multimaxplus",  # GitHub repo
             "icon": "fab fa-github",  #  
             "type": "fontawesome",
         },

@@ -1,84 +1,54 @@
 <!-- markdownlint-disable MD028 MD033 MD034 -->
 # multimaxplus
 
-Multimaxplus is a fork of [mumax⁺](https://github.com/mumax/plus) designed for high performance micromagnetics simulations. It extends mumax⁺'s GPU-acceleration capability to systems with multiple server class GPUs, splitting loads between them for faster large simulations. Multimaxplus also runs faster even on single-GPU systems.
+Multimaxplus is a fork of [mumax⁺](https://github.com/mumax/plus), a GPU-accelerated micromagnetic simulator with a Python interface. It adds multi-GPU demagnetizing-field calculations and time-solver optimizations. The Python package is still called `mumaxplus`.
 
+Single-GPU execution is the default. Multi-GPU execution currently targets one Linux server; testing has used two NVIDIA A100 SXM GPUs connected by NVLink. Large 3D simulations benefit most. Small grids and thin films can be faster on one GPU.
+
+## Installation
+
+Build from source using [INSTALL.md](INSTALL.md). The fork requires CUDA, cuFFTMp, NVSHMEM and CUDA-aware MPI, including for single-GPU execution. Upstream mumax⁺ wheels do not contain these changes.
+
+## Running simulations
+
+Run a Python script on one GPU:
+
+```bash
+python simulation.py
+```
+
+Run it on two GPUs:
+
+```bash
+mpirun --bind-to none -n 2 python simulation.py --multigpu
+```
+
+Exact demag is the default. Checked polynomial prediction is an optional acceleration for supported fixed-step simulations. See the [running guide](docs/running.rst) for examples, restrictions and MPI usage.
 
 ## Performance
-![speedups](docs/diagrams/plots/02_speedup.png)
-![speedups2](docs/diagrams/plots/01_timestep_time.png)
-![accuracy](docs/diagrams/plots/03_accuracy.png)
-These plots may not represent observed speedups across all problems.
 
-## Details
-It distributes demagnetizing-field FFTs across GPUs using NVIDIA cuFFTMp
-and includes Runge–Kutta solver optimizations that reduce repeated GPU
-memory operations. Performance depends on simulation size and configuration;
-small simulations may run faster on one GPU.
+![Full dynamics timings](docs/diagrams/plots/01_timestep_time.png)
 
-The implementation currently targets multiple GPUs on a single Linux server.
-Single-GPU execution remains the default.
+Full dynamics on a 512×512×32 grid, in double precision, using two A100 SXM4 80 GB GPUs. The one-GPU baseline is this fork with exact demag. Checked prediction uses a field approximation; see [performance and validation](docs/validation.rst) for settings and accuracy results.
 
-## Original mumax⁺
+## Documentation
 
-A versatile and extensible GPU-accelerated micromagnetic simulator written in C++ and CUDA with a Python interface. This project is in development alongside [mumax³](https://github.com/mumax/3).
-If you have any questions, feel free to use the [mumax⁺ GitHub Discussions](https://github.com/mumax/plus/discussions).
+- [Installation](docs/install.rst)
+- [Running simulations](docs/running.rst)
+- [Configuration reference](docs/configuration.rst)
+- [Performance and validation](docs/validation.rst)
+- [Development and testing](docs/development.rst)
 
-**Installation instructions, documentation, tutorials and examples can be found on the [mumax⁺ website](https://mumax.github.io/plus/).**
+The existing API reference, tutorials and examples are in `docs/` and `examples/`. The [upstream documentation](https://mumax.github.io/plus/) describes the shared mumax⁺ API. Please report fork-specific issues in [this repository](https://github.com/fossil-fishhhooks/multimaxplus/issues).
 
-## Paper
+## mumax⁺
 
-mumax⁺ is described in the following paper:
+mumax⁺ is developed by the DyNaMat group at Ghent University. Please cite its paper when using the simulator:
+
 > mumax+: extensible GPU-accelerated micromagnetics and beyond
 >
 > https://www.nature.com/articles/s41524-025-01893-y
 
-Please cite this paper if you would like to cite mumax⁺.
-All demonstrations in the paper were simulated using version [v1.1.0](https://github.com/mumax/plus/tree/v1.1.0) of the code. The scripts used to generate the data can be found in the [paper2025 directory](https://github.com/mumax/plus/tree/paper2025/paper2025) under the [paper2025 tag](https://github.com/mumax/plus/tree/paper2025).
-
-## Installation
-
-This fork currently requires building from source on Linux with matching
-CUDA, cuFFTMp, NVSHMEM, and CUDA-aware Open MPI installations. These build
-dependencies are required even when running in single-GPU mode.
-
-See [INSTALL.md](INSTALL.md) for fork-specific instructions.
-
-Upstream mumax⁺ wheels and Google Colab examples do not include the
-multigpu changes in this repository.
-
-## Documentation
-
-Documentation for mumax⁺ can be found at http://mumax.github.io/plus.
-It follows the [NumPy style guide](https://numpydoc.readthedocs.io/en/latest/format.html) and is generated using [Sphinx](https://www.sphinx-doc.org). You can build it yourself by running the following command in the `docs/` directory:
-
-```bash
-make html
-```
-
-The documentation can then be found at `docs/_build/html/index.html`. However, to generate the class diagrams you should be on a Linux device and first install [clang-uml](https://github.com/bkryza/clang-uml/tree/master) otherwise they will not be generated.
-
-## Examples
-
-Lots of example codes are located in the `examples/` directory. They are either simple Python scripts, which can be executed inside said directory like any Python script
-
-```bash
-python standardproblem4.py
-```
-
-or they are interactive notebooks (`.ipynb` files), which can be run using Jupyter.
-
-## Testing
-
-Several automated tests are located inside the `test/` directory. Type `pytest` inside the terminal to run them. Some are marked as `slow`, such as `test_mumax3_standardproblem5.py`. You can deselect those by running `pytest -m "not slow"`. Tests inside the `test/mumax3/` directory require external installation of mumax³. They are marked by `mumax3` and can be deselected in the same way.
-
-## Floating-point precision
-
-mumax⁺ can use either single or double floating-point precision.
-This can be controlled by the command-line argument `--mumaxplus-fp-precision` and/or the environment variable `MUMAXPLUS_FP_PRECISION`.
-
-See this [tutorial page](https://mumax.github.io/plus/tutorial/precision.html) or [example notebook](examples/precision.ipynb) for more details.
-
 ## Contributing
 
-Contributions are gratefully accepted. To contribute code, fork our repo on GitHub and send a pull request.
+Contributions are welcome. Fork the repository and open a pull request.
