@@ -38,7 +38,7 @@ all = ["mumaxplus[3D]"]
 3D = ["pyvista[all,trame]", "trimesh", "networkx", "rtree"]
 
 [dependency-groups] # Installable via "pip install --group dev"
-docs = ["sphinx", "sphinxcontrib-video", "sphinx-copybutton", "sphinx-design", "sphinx-book-theme"]
+docs = ["sphinx", "sphinxcontrib-video", "sphinx-copybutton", "sphinx-design", "sphinx-book-theme", "sphinxcontrib-plantuml"]
 test = ["pytest", "pandas"]
 dev = [{include-group = "docs"}, {include-group = "test"}]
 

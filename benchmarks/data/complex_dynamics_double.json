@@ -1,0 +1,187 @@
+{
+  "passed": true,
+  "cases": {
+    "spin_waves": {
+      "passed": true,
+      "worst_checkpoint_max_m_error": 2.0217384306043835e-08,
+      "worst_checkpoint_rms_m_error": 4.5847281699507795e-09,
+      "final": {
+        "step": 3000,
+        "time_s": 1.4999999999999703e-10,
+        "mean_m": [
+          0.9891776615668689,
+          0.019162582708065513,
+          0.009147008416140096
+        ],
+        "norm_error": 2.220446049250313e-16,
+        "transverse_rms": 0.1003226900472841,
+        "mode_x": [
+          -0.006114203865369584,
+          0.002303734302317834
+        ],
+        "mode_y": [
+          -0.004472882029023042,
+          0.002355510842101615
+        ],
+        "max_m_error": 4.616782876977108e-09,
+        "rms_m_error": 1.3143382097293944e-09
+      },
+      "original_final": {
+        "step": 3000,
+        "time_s": 1.4999999999999703e-10,
+        "mean_m": [
+          0.9891776615669146,
+          0.019162582707889432,
+          0.009147008416144613
+        ],
+        "norm_error": 2.220446049250313e-16,
+        "transverse_rms": 0.10032269004708834,
+        "mode_x": [
+          -0.006114203865307353,
+          0.002303734301874698
+        ],
+        "mode_y": [
+          -0.004472882028950575,
+          0.002355510842047565
+        ]
+      },
+      "original_ms_per_step": 45.444293044973165,
+      "polynomial_ms_per_step": 10.358710578875616,
+      "speedup": 4.387060792841063,
+      "stats": {
+        "exact": 3026,
+        "predicted": 17970,
+        "checks": 2995,
+        "retries": 0,
+        "reused": 2994
+      },
+      "rms_change_from_initial": 0.08880430084273308
+    },
+    "skyrmions": {
+      "passed": true,
+      "worst_checkpoint_max_m_error": 7.125642748626647e-08,
+      "worst_checkpoint_rms_m_error": 1.319148244066105e-08,
+      "final": {
+        "step": 3000,
+        "time_s": 1.4999999999999703e-10,
+        "mean_m": [
+          0.0006900750367117704,
+          0.0003568048092680992,
+          0.6029188461898782
+        ],
+        "norm_error": 2.220446049250313e-16,
+        "transverse_rms": 0.6993127161939098,
+        "charge_per_layer": [
+          -8.947968715794891,
+          -8.950124857314503,
+          -8.952686255709388,
+          -8.955168177933453,
+          -8.957400017750764,
+          -8.959296858259783,
+          -8.960763236869285,
+          -8.961618774345439
+        ],
+        "reversed_area_fraction": 0.1976761817932129,
+        "max_m_error": 1.2894367857017326e-09,
+        "rms_m_error": 2.88125041523274e-10
+      },
+      "original_final": {
+        "step": 3000,
+        "time_s": 1.4999999999999703e-10,
+        "mean_m": [
+          0.000690075036990353,
+          0.0003568048090255876,
+          0.6029188461943803
+        ],
+        "norm_error": 2.220446049250313e-16,
+        "transverse_rms": 0.6993127161947363,
+        "charge_per_layer": [
+          -8.947968715795648,
+          -8.950124857315487,
+          -8.952686255710741,
+          -8.955168177935198,
+          -8.957400017752809,
+          -8.959296858261993,
+          -8.960763236871552,
+          -8.961618774347695
+        ],
+        "reversed_area_fraction": 0.1976761817932129
+      },
+      "original_ms_per_step": 51.68911146861501,
+      "polynomial_ms_per_step": 15.483800190423304,
+      "speedup": 3.3382703750326495,
+      "stats": {
+        "exact": 3096,
+        "predicted": 17970,
+        "checks": 2995,
+        "retries": 10,
+        "reused": 2984
+      },
+      "rms_change_from_initial": 0.4962993967889198
+    }
+  },
+  "settings": {
+    "grid": [
+      512,
+      512,
+      8
+    ],
+    "cellsize_nm": 2,
+    "precision": "DOUBLE",
+    "method": "Fehlberg",
+    "dt_ps": 0.05,
+    "steps": 3000,
+    "atol_T": 1e-06,
+    "rtol": 0.0001,
+    "hardware": "2 NVIDIA A100-SXM4-80GB, NVLink",
+    "original_revision": "20d8980f3edfddfb1952f0f4bdfad92478d3ba0d",
+    "fork_revision": "9a68e862011a24b9d512f69d0b3426e88317fb3c",
+    "timing": "Full evolution including first-step lazy setup; snapshot downloads excluded",
+    "comparison": "upstream exact one GPU vs fork checked polynomial two GPUs; identical initial arrays"
+  },
+  "simulation_wall_s": 459.0,
+  "total_evolution_s": 368.9277458486613,
+  "revisions": {
+    "original": "20d8980f3edfddfb1952f0f4bdfad92478d3ba0d",
+    "multimaxplus": "9a68e862011a24b9d512f69d0b3426e88317fb3c"
+  },
+  "initial_diagnostics": {
+    "spin_waves": {
+      "mean_m": [
+        0.999220003264049,
+        -3.7947076036992655e-18,
+        3.2526065174565133e-18
+      ],
+      "norm_error": 3.3306690738754696e-16,
+      "transverse_rms": 0.027920954040806457,
+      "mode_x": [
+        -1.2261331307098031e-18,
+        -0.004990742299344953
+      ],
+      "mode_y": [
+        0.002493059049191123,
+        -1.452830911130576e-17
+      ]
+    },
+    "skyrmions": {
+      "mean_m": [
+        3.343110319919198e-11,
+        -3.343110337172828e-11,
+        0.9725020191544831
+      ],
+      "norm_error": 2.220446049250313e-16,
+      "transverse_rms": 0.70500626076289,
+      "charge_per_layer": [
+        -9.0,
+        -9.0,
+        -9.0,
+        -9.0,
+        -9.0,
+        -9.0,
+        -9.0,
+        -9.0
+      ],
+      "reversed_area_fraction": 0.0132598876953125
+    }
+  }
+}

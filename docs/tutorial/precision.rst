@@ -27,7 +27,6 @@ Both accept the values ``SINGLE``/``1``/``32`` for single precision and ``DOUBLE
     python some_mumax_script.py --mumaxplus-fp-precision DOUBLE
 
 - **The** ``MUMAXPLUS_FP_PRECISION`` **environment variable.**
-  If set globally on your system, this will also affect the compilation process, as explained below.
   It can also be set locally inside a single Python script by writing
 
   .. code-block:: python
@@ -42,16 +41,17 @@ The precision ultimately used by mumax⁺ can be accessed as ``mumaxplus.FP_PREC
 Compilation
 ^^^^^^^^^^^
 
-Compiling mumax⁺ normally results in two binaries: one for single and one for double precision.
-However, if the environment variable ``MUMAXPLUS_FP_PRECISION`` is set, only one binary will be produced, corresponding to the desired precision.
-This can be useful to reduce compile time during development, if only one precision is needed.
+Build a module for each precision you intend to use, as described in :doc:`../install`.
+The CMake settings ``FP_PRECISION`` and ``MUMAX_MODULE_NAME`` must match.
+Selecting a precision at runtime does not compile a missing module.
 
 Possible errors
-----------------
+---------------
 
-- Using ``MUMAXPLUS_FP_PRECISION`` to compile the source code for only one floating-point precision, and then asking for the opposite precision with ``--mumaxplus-fp-precision`` when running a script, will result in a ``ModuleNotFoundError``.
-
-- Since the choice of precision must be made before the ``import mumaxplus`` statement, it is not possible to use single precision in one part of a script and double precision in another: these must be run in separate processes. Reloading mumax⁺ with a different floating-point precision during runtime may lead to a vast wealth of errors.
+- Requesting a precision that has not been built, or omitting its build directory
+  from ``PYTHONPATH``, results in ``ModuleNotFoundError``.
+- Precision is selected before importing ``mumaxplus``. Run separate processes
+  to compare precisions; do not reload the package to change precision.
 
 Example: error floor
 --------------------

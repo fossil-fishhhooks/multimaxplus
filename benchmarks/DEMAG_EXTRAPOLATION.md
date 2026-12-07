@@ -1,75 +1,15 @@
-# Checked demag extrapolation
+# Demag prediction tests and benchmarks
 
-Enable with `MUMAXPLUS_EXTRAPOLATE_DEMAG=1`. Exact demag remains the default.
-The predictor is limited to the existing fixed-step Fehlberg, single ordinary
-ferromagnet, deterministic case with static Ms, no PBC, and no magnetoelastic or
-cross-magnet fields. Anisotropy, DMI, and spatial/time-dependent bias use the
-existing general field assembly: only self-demag is predicted, while the other
-fields are evaluated normally at each RK stage. The simple fused path remains
-available when those extra terms are absent.
-Configure a single solver with
-`solver.configure_demag_extrapolation(True, atol=1e-6, rtol=1e-4)`.
-Pass `False` to disable it. Read `solver.demag_extrapolation` for the settings
-on this rank. Explicit configuration overrides the environment.
-Compatible consecutive `steps(n)` and `run(duration)` calls reuse history,
-including across read-only snapshots. Edits to magnetization, material parameters,
-the demag operator or timestep restart warmup. After changing external data
-captured by a Python field function, call `solver.invalidate_demag_history()`.
-Callbacks registered after each step and adaptive timestepping use exact demag. This change does not add adaptive dt.
+For solver usage, supported models and settings, see the
+[running guide](../docs/running.rst) and
+[configuration reference](../docs/configuration.rst).
+[Performance and validation](../docs/validation.rst) describes the tested scope.
 
-Six exact step-boundary samples prime a degree-five residual predictor. The
-self-cell term is evaluated from the current magnetization at every stage.
-Once primed, every candidate step gets an additional exact demag evaluation at
-its final state. Accept the prediction only when
-
-`max_cell |B_pred - B_exact| <= atol + rtol * max_cell |B_exact|`.
-
-Only magnetic cells participate. Slab maxima are reduced across MPI ranks;
-all ranks use the same decision. Settings that differ between ranks use the
-smallest tolerances, and checking is enabled if any rank enables it.
-
-An accepted check retains its exact field for stage 0 of the next step at the
-same time and unchanged revision. Moving the field transfers its buffers without
-a GPU copy. History invalidation and rejected steps discard this cache.
-The `reused` counter reports saved solves; `exact` counts actual evaluations.
-
-A failed check restores the starting magnetization and time, retains exact boundary samples,
-and repeats the entire step at the SAME dt using exact demag at every stage.
-This exact retry is not checked again, preventing a retry loop. The next step can predict again immediately from the retained samples. It does not fix an unstable exact-RK dt.
-
-Settings (read when an advance creates its predictor):
-
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `MUMAXPLUS_DEMAG_ATOL` | `1e-6` | Absolute B-field tolerance, tesla |
-| `MUMAXPLUS_DEMAG_RTOL` | `1e-4` | Relative field tolerance |
-| `MUMAXPLUS_DEMAG_CHECK` | `1` | Set `0` for original unchecked prediction |
-
-These are provisional field tolerances, not certified magnetization-error
-bounds. The endpoint check cannot bound all intermediate-stage errors or
-accumulated trajectory error. Keep using finer exact references to validate a
-particular problem. No automatic timestep or check-interval adaptation is added.
-The check requires another FFT solve; it is not a free parallel error estimate.
-
-With step profiling enabled, `demag-checks`, `demag-retries`, and
-`demag-check-ratio` report checks, exact retries, and the largest error/limit
-ratio for that step. A ratio above one rejects the candidate. `demag-check`
-is inclusive of its exact/predicted evaluations, not an additional independent
-cost to add to the nested demag timings.
-
-## Experimental nearby-cell correction
-
-Pass `near=True` to `configure_demag_extrapolation`, or set
-`MUMAXPLUS_DEMAG_NEAR=1` for environment-controlled solvers. Both benchmark
-scripts accept `--near`. This precomputes the 27 Newell tensors and evaluates
-their contribution inside the residual-save and prediction kernels.
-Each source uses its own Ms; cells outside the grid or geometry contribute zero.
-History memory and the endpoint-check schedule are unchanged. Switching this
-setting restarts history. MPI ranks use the stencil if any rank requests it.
-
-Compare otherwise identical runs with and without `--near`, inspecting timings,
-retry counts, and magnetization errors. Accuracy improvements and speed depend
-on the problem and the cost of the stencil.
+These notes cover test commands and experimental diagnostics. Default build
+directories used by the scripts are `build-a100` and `build-a100-double`;
+use their `--build-dir` options when following the installation guide's
+`build-single` / `build-double` layout. Run `--help` before launching a suite.
+Shell suites may assume the default build names; check their variables first.
 
 ## Accuracy and regression coverage
 
@@ -162,34 +102,9 @@ selected with --original-build-dir. Reports and plots record the precision.
 
 ## Source-space experiment
 
-Set `MUMAXPLUS_DEMAG_SUBSPACE=1` before creating the world, and enable demag
-extrapolation through the usual solver setting. This selects a source-space
-basis instead of the time polynomial. Existing eligibility restrictions apply:
-one deterministic ordinary ferromagnet, fixed-step Fehlberg, static Ms, no PBC
-or magnetoelastic coupling. This version supports one or two GPUs and the
-self-cell correction only. Changing the environment requires a new world.
-
-The predictor stores an exact reference and up to six orthonormal changes in
-physical magnetization, with their matching far-field responses. Fitting and
-basis arithmetic use double precision. Each stage checks the maximum source
-residual using an offset-sum Frobenius-norm bound from the actual demag kernel.
-Failed stages are solved exactly and extend the basis. A full basis restarts
-at the current exact state on its next miss. There is no scheduled endpoint
-FFT, and public field evaluations remain exact.
-
-Source-space defaults are atol=1e-8 T and rtol=1e-6, tighter than the polynomial
-defaults of 1e-6 T and 1e-4. The original shared defaults passed individual
-field checks but exceeded 1e-4 magnetization error on a 1 ns SP4b trajectory.
-Explicit tolerances still override these defaults. Very strict budgets can
-force all stages to use exact demag, especially in single precision.
-
-The floating-point allowance is provisional. `MUMAXPLUS_SUBSPACE_RESPONSE_MARGIN`
-sets the assumed maximum error per stored exact response in tesla (default
-1e-7 for single, 1e-12 for double). Its amplification through basis updates is
-included in acceptance. These assumptions are not a rigorous FFT error bound.
-`MUMAXPLUS_SUBSPACE_AUDIT=1` solves would-be skipped stages exactly too, checks
-their field errors against both the bound and tolerance, and falls back to the
-exact field on a failure. Audits therefore cannot measure speed.
+See the configuration reference for activation, tolerances and response-margin
+assumptions. Set `MUMAXPLUS_DEMAG_SUBSPACE=1` before creating a new world and
+enable prediction. This experiment is not part of the public performance plots.
 
 Run `benchmarks/subspace_demag_smoke.py` on one GPU or through two-rank MPI with
 `--multigpu`; it audits field errors, compares trajectories, forces exact
@@ -223,19 +138,6 @@ exercise switching each predictor off and back on. A pinned-host-memory test
 checks that upload buffers can be reused immediately after a copy returns.
 
 These limits define this validation suite, not a universal accuracy guarantee.
-The two-A100 validation passed this limit in DOUBLE for both predictors across
-the tested 3D cases and standard problems 4a/4b. The largest trajectory error
-against a finer exact reference was 2.72e-5; source-space error against the
-same-timestep exact solver reached 1.87e-5. No source field audit failed.
-
-SINGLE passed the other tested cases, but failed 1 ns SP4b. Maximum checkpoint
-errors against the finer exact reference were 6.12e-4 for exact demag, 4.10e-4
-for polynomial prediction and 5.99e-4 for source-space prediction. Predictor
-errors against the same-timestep exact solver also exceeded the gate: 2.15e-4
-and 1.32e-4 respectively. Endpoint-only comparisons hid these transient errors.
-DOUBLE is the validated precision for this strict scope; SINGLE has not passed
-the complete suite. This is not an unrestricted release accuracy claim.
-Passing these tests does not turn the assumed subspace response margin into
-a formal floating-point certificate, or make field tolerances bounds on
-arbitrary switching times or accumulated trajectory errors.
-Check both timestep and field-tolerance convergence for each new problem.
+See the [validation page](../docs/validation.rst) for recorded results and known
+single-precision limitations. Check timestep and field-tolerance convergence
+for each new problem.

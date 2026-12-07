@@ -1,178 +1,131 @@
-:nosearch:
-
 Installation
 ============
 
-mumax⁺ can be installed in various ways, listed as the various options below in order of increasing difficulty.
-The following flowchart may guide you to the easiest option for your situation.
+Multimaxplus is built from source on Linux. CUDA, cuFFTMp, NVSHMEM and
+CUDA-aware MPI are required, including for single-GPU execution.
+The upstream mumax⁺ wheels do not include this fork.
 
-.. image:: diagrams/installation/mumaxplus_installation.svg
-   :name: install-flowchart
+Requirements
+------------
 
+* A CUDA-capable NVIDIA GPU and a driver compatible with the chosen CUDA version.
+* Python 3.11 or newer, CMake 3.24 or newer, Ninja and a C++17 host compiler.
+* Matching cuFFTMp, NVSHMEM and CUDA-aware MPI libraries.
 
-Option 1: Google Colab
-----------------------
+The commands below use the tested Ubuntu 24.04, Python 3.12 and NVIDIA HPC SDK
+26.5 / CUDA 13.2 setup. Two-GPU tests used A100 SXM4 80 GB GPUs with NVLink.
+Other installations may need different package names and library paths.
 
-If you don't have access to an NVIDIA GPU, you can run mumax⁺ online using Google Colab. Simply make a copy of `this Jupyter notebook <https://colab.research.google.com/github/mumax/plus/blob/master/examples/colab.ipynb>`_ and you're good to go!
+Install dependencies
+--------------------
 
-Option 2: Installing a pre-built wheel
---------------------------------------
-
-If you prefer to use your own GPU for more demanding simulations, you must install the mumax⁺ Python package.
-If your system has
-
-- Python 3.11-3.15
-- an NVIDIA GPU with Compute Capability ≥5.2
-- a CUDA driver of version ≥550.54.15 on Linux or ≥551.78 on Windows
-
-then you can simply run ``pip install mumaxplus`` to automatically install mumax⁺ and its required dependencies in your active Python environment.
-
-.. note::
-   Some optional dependencies of mumax⁺ (e.g., for 3D plotting) are not installed by default to preserve disk space. Replace ``mumaxplus`` in the command above by ``mumaxplus[all]`` to enable all functionality.
-
-.. tip::
-   To install older mumax⁺ versions (≥1.2.0), you can use a variation of the following command:
-
-   .. code-block:: bash
-
-      pip install mumaxplus -f https://github.com/mumax/plus/releases/expanded_assets/v1.2.0
-
-Option 3: Building from source
---------------------------------
-
-mumax⁺ should work on any NVIDIA GPU.
-If no wheel is available for your system/GPU (or you want to contribute to mumax⁺ development), you will have to build mumax⁺ from source.
-
-For this, you must install the following tools yourself.
-Take care to avoid **version conflicts** between these different types of software and your hardware: open the dropdowns for more details.
-
-.. dropdown:: CUDA Toolkit
-
-   To see which CUDA Toolkit works for your GPU's Compute Capability, check
-   `this Stack Overflow post <https://stackoverflow.com/questions/28932864/which-compute-capability-is-supported-by-which-cuda-versions>`_.
-  
-   -  **Windows**: Download an installer from `the CUDA website <https://developer.nvidia.com/cuda-toolkit-archive>`_.
-   -  **Linux**: Use ``sudo apt-get install nvidia-cuda-toolkit``, or `download an installer <https://developer.nvidia.com/cuda-toolkit-archive>`_.
-
-   .. important::
-
-      Make especially sure that everything CUDA-related (like ``nvcc``) can
-      be found inside your PATH. On Linux, for instance, this can be done
-      by editing your ``~/.bashrc`` file and adding the following lines:
-
-      .. code-block:: bash
-
-         # add CUDA
-         export PATH="/usr/local/cuda/bin:$PATH"
-         export LD_LIBRARY_PATH="/usr/local/cuda/> lib64:$LD_LIBRARY_PATH"
-
-      The paths may differ if the CUDA Toolkit was installed in a different
-      location.
-
-   👉 *Check CUDA installation with:* ``nvcc --version``
-
-.. dropdown:: A C++ compiler which supports C++17
-
-   - **Linux:** ``sudo apt-get install gcc``
-      - ⚠️ Each CUDA version has a maximum supported ``gcc`` version, as listed in `This StackOverflow answer <https://stackoverflow.com/a/46380601>`_. If necessary, use ``sudo apt-get install gcc-<min_version>`` instead, with the appropriate ``<min_version>``.
-   - **Windows:** `Microsoft Visual C++ <https://visualstudio.microsoft.com/downloads/>`_ (MSVC) must be used, since CUDA does not support ``gcc`` on Windows.
-      - ⚠️ Make sure you install a version of MSVC that is compatible with your installed CUDA toolkit, as listed in `this table <https://quasar.ugent.be/files/doc/cuda-msvc-compatibility.html>`_ (e.g., MSVC 2026 does not yet seem to be supported by CUDA as of January 2026).
-      - During installation, check the box to include the "Desktop development with C++" workload.
-      - After installing, check if the path to ``cl.exe`` was added to your ``PATH`` environment variable (i.e., check whether ``where cl.exe`` returns an appropriate path like ``C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Tools\MSVC\14.29.30133\bin\HostX64\x64``). If not, add it manually.
-
-   👉 *Check C installation with:* ``gcc --version`` *on Linux and* ``where.exe cl.exe`` *on Windows.*
-
-.. dropdown:: CPython *(version ≥ 3.11)*, pip and miniconda/anaconda
-
-   All these Python-related tools should be included in a standard installation of `Anaconda or Miniconda <https://www.anaconda.com/download/success>`_.
-
-   👉 *Check installation with* ``python --version``, ``pip --version`` *and* ``conda --version``.
-
-Option 3a: Installing a stable release from PyPI
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-If you only need the latest stable version of mumax⁺, you should now be able to run
+On Ubuntu 24.04:
 
 .. code-block:: bash
 
-   pip install --no-binary=mumaxplus mumaxplus
+   sudo apt update
+   sudo apt install build-essential gfortran pkg-config git ca-certificates \
+       python3.12 python3.12-dev python3.12-venv \
+       libnuma1 libnl-3-200 libnl-route-3-200 libibverbs1 ibverbs-providers
 
-This will install any Python dependencies of mumax⁺ and build mumax⁺ from source.
-
-.. note::
-   Some optional dependencies of mumax⁺ (e.g., for 3D plotting) are not installed by default to preserve disk space. Use ``pip install mumaxplus[all]`` to enable all functionality.
-
-Option 3b: Installing a custom mumax⁺
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-If you need an older version of mumax⁺ or wish to contribute to its development, you will need Git.
-Click the dropdown below to download Git if you haven't installed it yet.
-
-.. dropdown:: Git
-
-   - **Windows:** `Download <https://git-scm.com/downloads>`_ and install.
-   - **Linux:** ``sudo apt install git``
-
-   👉 *Check Git installation with:* ``git --version``
-
-First, clone the mumax⁺ Git repository using the following command, where the ``--recursive`` flag is used to get the pybind11 submodule that is needed to build mumax⁺.
+Install `NVIDIA HPC SDK <https://developer.nvidia.com/hpc-sdk>`_, including
+its CUDA, math and communication libraries. Follow NVIDIA's installation
+instructions to choose the installation directory. The example below assumes
+``/opt/nvidia/hpc_sdk/Linux_x86_64/26.5``.
 
 .. code-block:: bash
 
-   git clone --recursive https://github.com/mumax/plus.git mumaxplus
-   cd mumaxplus
+   git clone --recursive https://github.com/fossil-fishhhooks/multimaxplus.git
+   cd multimaxplus
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install --upgrade pip setuptools wheel 'cmake>=3.24' ninja
+   python -m pip install 'numpy>=2' scipy matplotlib 'pyovf>=0.2.15' tqdm
 
-We recommend to install mumax⁺ in a clean conda environment as follows. You could also skip this step and use your own conda environment instead if preferred.
+Set the environment
+-------------------
 
-.. dropdown:: Tools automatically installed in the conda environment
-
-   - cmake 4.0.0
-   - Python 3.13
-   - pybind11 v2.13.6
-   - NumPy
-   - matplotlib
-   - SciPy
-   - Sphinx
+Run this in the repository directory, adjusting ``SDK`` for your installation.
+Use the same SDK's compiler, MPI and runtime libraries for building and running.
 
 .. code-block:: bash
 
-   conda env create -f environment.yml
-   conda activate mumaxplus
+   export SDK=/opt/nvidia/hpc_sdk/Linux_x86_64/26.5
+   export NVSHMEM_ROOT="$SDK/comm_libs/13.2/nvshmem"
+   export PATH="$SDK/comm_libs/mpi/bin:$SDK/cuda/13.2/bin:$SDK/compilers/bin:$PATH"
+   export LD_LIBRARY_PATH="$NVSHMEM_ROOT/lib:$SDK/math_libs/13.2/lib64:$SDK/math_libs/13.2/lib64/cufftmp:$SDK/cuda/13.2/lib64:$SDK/comm_libs/mpi/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+   export MULTIMAX_ROOT="$PWD"
+   command -v nvcc mpicxx mpirun
+   nvidia-smi
 
-Finally, build and install mumax⁺ using pip.
+Restore this environment and activate the virtual environment in each new shell.
+The SDK's MPI path can differ between installations; use its supplied environment
+script if ``comm_libs/mpi`` is not present.
 
-.. code-block:: bash
+Build
+-----
 
-   pip install .
-
-.. tip::
-
-   If changes are made to the code, then ``pip install -v .`` can be used to rebuild mumax⁺, with the ``-v`` flag enabling verbose debug information.
-   
-   If you want to change only the Python code, without needing to reinstall after each change, ``pip install -ve .`` can also be used.
-
-.. tip::
-
-   mumax⁺ can use either single or double floating-point precision.
-   This can be controlled by the command-line argument ``--mumaxplus-fp-precision`` and/or the environment variable ``MUMAXPLUS_FP_PRECISION``.
-   See `this tutorial page <tutorial/precision.html>`_ for more details.
-
-Check your mumax⁺ installation
-------------------------------
-
-To check if you successfully compiled mumax⁺, we recommend you to run some examples from the ``examples/`` directory, such as standard problem 4.
+This builds both precisions into separate directories:
 
 .. code-block:: bash
 
-   python examples/standardproblem4.py
+   for precision in SINGLE DOUBLE; do
+       suffix=$(echo "$precision" | tr '[:upper:]' '[:lower:]')
+       cmake -S . -B "build-$suffix" -G Ninja \
+           -DCMAKE_BUILD_TYPE=Release \
+           -DCMAKE_CUDA_ARCHITECTURES=native \
+           -DCMAKE_CXX_COMPILER=/usr/bin/g++ \
+           -DCMAKE_CUDA_COMPILER="$SDK/cuda/13.2/bin/nvcc" \
+           -DCUDAToolkit_ROOT="$SDK/cuda/13.2" \
+           -DMPI_CXX_COMPILER="$SDK/comm_libs/mpi/bin/mpicxx" \
+           -DCUFFTMP_ROOT="$SDK/math_libs/13.2" \
+           -DNVSHMEM_ROOT="$NVSHMEM_ROOT" \
+           -DPYBIND11_FINDPYTHON=ON \
+           -DPython_EXECUTABLE="$(command -v python)" \
+           -DFP_PRECISION="$precision" \
+           -DMUMAX_MODULE_NAME="_mumaxpluscpp_$suffix"
+       cmake --build "build-$suffix" --target "_mumaxpluscpp_$suffix" --parallel 64
+   done
 
-Or you could run the tests from the ``test/`` directory.
+To build just one precision, use only ``SINGLE`` or ``DOUBLE`` in the loop.
+For an A100 build without a GPU present, replace ``native`` with ``80``.
+
+Select the build to run:
 
 .. code-block:: bash
 
-   pytest test
+   export MUMAXPLUS_FP_PRECISION=DOUBLE
+   export PYTHONPATH="$MULTIMAX_ROOT/build-double/src/bindings:$MULTIMAX_ROOT${PYTHONPATH:+:$PYTHONPATH}"
+   python -c 'import mumaxplus; from mumaxplus import _cpp; print(mumaxplus.FP_PRECISION, _cpp.__file__)'
 
-.. dropdown:: Troubleshooting
+For single precision, use ``SINGLE`` and ``build-single``. The reported module
+must come from the selected build directory. Changing the runtime setting does
+not build a missing module.
 
-   - (*Windows*) If you encounter the error ``No CUDA toolset found``, try copying the files in ``NVIDIA GPU Computing Toolkit/CUDA/<version>/extras/visual_studio_integration/MSBuildExtensions`` to ``Microsoft Visual Studio/<year>/<edition>/MSBuild/Microsoft/VC/<version>/BuildCustomizations``. See `these instructions <https://github.com/NVlabs/tiny-cuda-nn/issues/164#issuecomment-1280749170>`_ for more details.
-   - (*Windows*) If you encounter errors related to interactions between CMake, MSVC and CUDA, like ``-- Detecting CUDA compiler ABI info - failed``, you may try the following methods to activate an appropriate set of environment variables. One option is to run the compilation commands in the "Developer Powershell for VS 20XX" that should have been automatically installed alongside MSVC. For CUDA :math:`\leq` 12.9, another option is to call one of the ``.bat`` scripts in the folder ``& C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build``, such as ``vcvars64.bat``, before you run ``pip install``.
+First run
+---------
+
+Save the example in :doc:`running` as ``simulation.py``, then run:
+
+.. code-block:: bash
+
+   python simulation.py
+   mpirun --bind-to none -n 2 python simulation.py --multigpu
+
+The second command requires two visible GPUs. MPI installations normally refuse
+to run as root; use an ordinary user, or the launcher's root option when required
+by a container environment.
+
+Troubleshooting
+---------------
+
+* **Wrong module or precision:** check ``PYTHONPATH``, the selected build
+  directory and ``MUMAXPLUS_FP_PRECISION``.
+* **Missing MPI or shared libraries:** restore the SDK environment. Check that
+  ``mpirun`` and ``mpicxx`` belong to the same installation used by CMake.
+* **Old paths in a build:** use a fresh build directory after moving the SDK,
+  changing compilers or replacing the operating-system environment.
+* **NVSHMEM allocation failure:** inspect GPU memory use and the
+  ``NVSHMEM_SYMMETRIC_SIZE`` setting. Its required size depends on the grid.
+
+See :doc:`configuration` for runtime controls and :doc:`development` for tests.
