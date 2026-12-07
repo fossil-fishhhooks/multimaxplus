@@ -50,6 +50,7 @@ class DynamicParameter {
   void removeAllTimeDependentTerms() {
     if (isDynamic()) system()->world()->invalidateDemagHistory();
     time_dep_terms.clear();
+    dynamicField_.reset();
   }
   /** Return true if parameter has non-zero time dependent terms. */
   bool isDynamic() const noexcept { return !time_dep_terms.empty(); }

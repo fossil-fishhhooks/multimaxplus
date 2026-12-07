@@ -236,7 +236,7 @@ bool idxInRegions(GpuBuffer<unsigned int> regions, unsigned int idx) {
   return result;
 }
 
-__global__ void k_isUniformComponent(bool* isUniform, CuField f, int c) {
+__global__ void k_isUniformComponent(bool* isUniform, CuField f, int c, int* firstCell) {
   __shared__ bool sdata[BLOCKDIM];
   int ncells = f.system.grid.ncells();
   int tid = threadIdx.x;
@@ -244,9 +244,11 @@ __global__ void k_isUniformComponent(bool* isUniform, CuField f, int c) {
   bool result = true;
 
   real firstValue = 0.0;
+  int first = 0;
   for (int i = 0; i < ncells; i++)
     if (f.cellInGeometry(i)) {
       firstValue = f.valueAt(i, c);
+      first = i;
       break;
     }
 
@@ -269,24 +271,30 @@ __global__ void k_isUniformComponent(bool* isUniform, CuField f, int c) {
     __syncthreads();
   }
 
-  if (tid == 0)
+  if (tid == 0) {
     *isUniform = sdata[0];
+    if (firstCell) *firstCell = first;
+  }
 }
 
-bool isUniformFieldComponent(const Field& f, int comp) {
+bool isUniformFieldComponent(const Field& f, int comp, int* firstCell) {
   GpuBuffer<bool> d_isUniform(1);
+  GpuBuffer<int> d_firstCell(firstCell ? 1 : 0);
 
-  cudaLaunchReductionKernel(k_isUniformComponent, d_isUniform.get(), f.cu(), comp);
+  cudaLaunchReductionKernel(k_isUniformComponent, d_isUniform.get(), f.cu(), comp, d_firstCell.get());
 
   bool isUniform;
-  checkCudaError(cudaMemcpyAsync(&isUniform, d_isUniform.get(), sizeof(bool),
-                                 cudaMemcpyDeviceToHost, getCudaStream()));
+  checkCudaError(cudaMemcpy(&isUniform, d_isUniform.get(), sizeof(bool),
+                            cudaMemcpyDeviceToHost));
+  if (firstCell)
+    checkCudaError(cudaMemcpy(firstCell, d_firstCell.get(), sizeof(int),
+                              cudaMemcpyDeviceToHost));
   return isUniform;
 }
 
-bool isUniformField(const Field& f) {
+bool isUniformField(const Field& f, int* firstCell) {
   for (int c = 0; c < f.ncomp(); c++) {
-    if (!isUniformFieldComponent(f, c))
+    if (!isUniformFieldComponent(f, c, c == 0 ? firstCell : nullptr))
       return false;
   }
   return true;
