@@ -121,7 +121,7 @@ class TimeSolver:
 
     @property
     def demag_stats(self):
-        """Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused check fields during steps."""
+        """Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused endpoint evaluations during steps."""
         return self._impl.demag_stats
 
     def invalidate_demag_history(self):
@@ -141,8 +141,9 @@ class TimeSolver:
         * 'Tsit5'
 
         The default Runge Kutta method is 'Fehlberg'. Tsit5 reuses the last
-        derivative for deterministic exact-field stepping. FSAL reuse is disabled
-        during demag prediction and when after-step callbacks are installed.
+        derivative for deterministic exact-field stepping and checked polynomial
+        prediction. After-step callbacks disable reuse. Unchecked polynomial
+        and source-space prediction evaluate every stage.
         """
         self._impl.set_method(method_name)
 

@@ -115,9 +115,12 @@ starting derivative. Stochastic, custom-equation and after-step callback paths
 compute every stage. Data captured by a Python function require explicit
 invalidation after an external edit, as for predictor history.
 
-Tsit5 also supports the existing fixed-step demag predictor, with the separate
-endpoint check unchanged. FSAL reuse is disabled while prediction is active;
-its seven stages are evaluated until endpoint-field integration is added.
+With checked polynomial prediction, Tsit5's final stage evaluates exact demag
+and uses it for both the endpoint check and the cached derivative. Only accepted
+endpoints enter history. A failed check rolls back and repeats the step with
+exact fields. Unchecked polynomial and source-space prediction still evaluate
+all seven stages without FSAL reuse. In step profiles, the shared endpoint FFT
+is part of the final RHS timing; the check does not run another FFT.
 
 History and counters
 --------------------
@@ -131,7 +134,7 @@ data captured by a Python field function, also call:
 
 ``solver.demag_extrapolation`` reports settings on this rank.
 ``solver.demag_stats`` reports cumulative exact evaluations, predictions,
-checks, retries and reused fields. Subtract snapshots of these counters to
+checks, retries and reused endpoint evaluations. Subtract snapshots of these counters to
 measure an interval. A check includes an exact evaluation; the counters are
 not separate costs to add together.
 

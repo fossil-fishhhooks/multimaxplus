@@ -179,7 +179,7 @@ DemagExtrapolator::DemagExtrapolator(const Ferromagnet* magnet, bool localOnly)
   }
 }
 
-void DemagExtrapolator::beginStep(double time) {
+void DemagExtrapolator::beginStep(double time, bool reuseFirstStage) {
   if (subspace_) {
     if (time <= previousTime_) subspace_->reset();
     previousTime_ = time;
@@ -190,8 +190,14 @@ void DemagExtrapolator::beginStep(double time) {
     samples_ = next_ = 0;
     checkedField_.clear();
   }
-  previousTime_ = startTime_ = time;
-  firstStage_ = true;
+  previousTime_ = time;
+  // FSAL's accepted endpoint has already supplied this boundary sample.
+  firstStage_ = !reuseFirstStage;
+  if (reuseFirstStage) {
+    ++magnet_->world()->timesolver().demagStats.reused;
+    if (activeStepTimings) ++stepTimings().demagReused;
+  }
+  endpointStage_ = endpointReady_ = false;
   exactStep_ = false;
 }
 
@@ -203,6 +209,14 @@ Field DemagExtrapolator::exact() {
 
 Field DemagExtrapolator::eval(double time) {
   if (subspace_) return subspace_->eval();
+  if (endpointStage_) {
+    endpointStage_ = false;  // checkStep's predicted evaluation must not recurse.
+    Field field = exact();
+    endpointAccepted_ = checkStep(time, &field);
+    endpointReady_ = true;
+    if (endpointAccepted_) saveSample(time, field);
+    return field;  // Torque and the next FSAL derivative use the exact field.
+  }
   const real* nearKernel = nearKernel_.get();
   if (firstStage_) {
     // One exact sample at the accepted starting state, never at trial states.
@@ -217,29 +231,8 @@ Field DemagExtrapolator::eval(double time) {
       field = exact();
     }
     checkedField_.clear();
-    StepCheckpoint checkpoint;
-    // Short endpoint steps must not create almost duplicate interpolation nodes.
-    double span = 0, separation = INFINITY;
-    for (int j = 0; j < samples_; ++j) {
-      const double distance = std::abs(startTime_ - times_[j]);
-      span = std::max(span, distance);
-      separation = std::min(separation, distance);
-    }
-    const double spacing = std::max(1e-3 * span / std::max(1, samples_),
-        32 * std::numeric_limits<double>::epsilon() * std::abs(startTime_));
     firstStage_ = false;
-    if (samples_ && separation <= spacing) return field;
-    const int slot = next_;
-    residual_[slot].allocate(size_t(3) * slab_.localCells);
-    if (slab_.localCells > 0)
-      cudaLaunch(slab_.localCells, k_saveDemagResidual, residual_[slot].get(),
-                 field.cu(), magnet_->magnetization()->field().cu(),
-                 magnet_->msat.cu(), self_, nearKernel, slab_.firstCell, slab_.localCells);
-    times_[slot] = startTime_;
-    next_ = (next_ + 1) % 6;
-    if (samples_ < 6) ++samples_;
-    firstStage_ = false;
-    stepTimings().demagHistory += checkpoint();
+    saveSample(time, field);
     return field;
   }
   // Prime with six exact boundary samples before any extrapolation is used.
@@ -265,14 +258,42 @@ Field DemagExtrapolator::eval(double time) {
   return field;
 }
 
+void DemagExtrapolator::saveSample(double time, const Field& field) {
+  StepCheckpoint checkpoint;
+  const real* nearKernel = nearKernel_.get();
+  // Short endpoint steps must not create almost duplicate interpolation nodes.
+  double span = 0, separation = INFINITY;
+  for (int j = 0; j < samples_; ++j) {
+    const double distance = std::abs(time - times_[j]);
+    span = std::max(span, distance);
+    separation = std::min(separation, distance);
+  }
+  const double spacing = std::max(1e-3 * span / std::max(1, samples_),
+      32 * std::numeric_limits<double>::epsilon() * std::abs(time));
+  if (samples_ && separation <= spacing) return;
+  const int slot = next_;
+  residual_[slot].allocate(size_t(3) * slab_.localCells);
+  if (slab_.localCells > 0)
+    cudaLaunch(slab_.localCells, k_saveDemagResidual, residual_[slot].get(),
+               field.cu(), magnet_->magnetization()->field().cu(),
+               magnet_->msat.cu(), self_, nearKernel, slab_.firstCell, slab_.localCells);
+  times_[slot] = time;
+  next_ = (next_ + 1) % 6;
+  if (samples_ < 6) ++samples_;
+  stepTimings().demagHistory += checkpoint();
+}
+
 // This measures field discrepancy at the final candidate state, not an RK
 // truncation-error estimate or a bound on all the unchecked stage fields.
-bool DemagExtrapolator::checkStep(double time) {
+bool DemagExtrapolator::checkStep(double time, const Field* endpointField) {
+  if (endpointReady_) return endpointAccepted_;
   if (subspace_) return true;  // Every queried stage has its own residual check.
   if (!checked_ || exactStep_ || samples_ < 6) return true;
   StepCheckpoint checkpoint;
   Field predicted = eval(time);
-  Field reference = exact();
+  Field computed;
+  if (!endpointField) computed = exact();
+  const Field& reference = endpointField ? *endpointField : computed;
   const int blocks = slab_.localCells / BLOCKDIM + (slab_.localCells % BLOCKDIM != 0);
   checkBlocks_.allocate(size_t(2) * blocks);
   if (blocks)
@@ -299,9 +320,9 @@ bool DemagExtrapolator::checkStep(double time) {
   timings.demagCheckRatio = std::max(timings.demagCheckRatio, ratio);
   timings.demagCheck += checkpoint();
   const bool accepted = std::isfinite(error) && std::isfinite(limit) && error <= limit;
-  if (accepted) {
+  if (accepted && !endpointField) {
     // The next stage 0 starts at this same accepted magnetization.
-    checkedField_ = std::move(reference);
+    checkedField_ = std::move(computed);
     checkedTime_ = time;
     checkedRevision_ = magnet_->world()->timesolver().demagRevision();
   }
@@ -312,6 +333,7 @@ void DemagExtrapolator::retryExact() {
   // Boundary samples precede the rejected trial and remain valid. Retry with
   // exact stages, without inserting the same starting sample a second time.
   checkedField_.clear();
+  endpointStage_ = endpointReady_ = false;
   firstStage_ = false;
   exactStep_ = true;
 }

@@ -2,13 +2,14 @@
 import re
 
 import numpy as np
+import pytest
 
 from mumaxplus import Ferromagnet, Grid, World
 
 
-def make_solver(demag=False):
+def make_solver(demag=False, shape=(8, 6, 4)):
     world = World(cellsize=(5e-9, 5e-9, 5e-9))
-    magnet = Ferromagnet(world, Grid((8, 6, 4)))
+    magnet = Ferromagnet(world, Grid(shape))
     magnet.msat = 800e3
     magnet.aex = 13e-12
     magnet.alpha = 0.02
@@ -55,16 +56,56 @@ def test_tsit5_fsal_and_invalidation(monkeypatch, capfd):
         np.testing.assert_allclose(magnet.magnetization.eval(), reference.magnetization.eval(), atol=1e-7, rtol=0)
 
 
-def test_tsit5_prediction_keeps_separate_check(monkeypatch, capfd):
+@pytest.mark.parametrize("shape", [(8, 6, 4), (7, 5, 3), (8, 6, 1)])
+def test_tsit5_prediction_shares_endpoint(monkeypatch, capfd, shape):
+    monkeypatch.setenv("MUMAXPLUS_PROFILE_STEPS", "1")
+    monkeypatch.delenv("MUMAXPLUS_DEMAG_SUBSPACE", raising=False)
+    _, magnet, solver = make_solver(demag=True, shape=shape)
+    _, reference, control = make_solver(demag=True, shape=shape)
+    solver.configure_demag_extrapolation(True)
+    control.configure_demag_extrapolation(False)
+    solver.steps(5)  # Full exact warmup, with the endpoint derivative reused.
+    assert reused(capfd) == [0, 1, 1, 1, 1]
+    assert solver.demag_stats["exact"] == 31
+    solver.steps(7)
+    assert reused(capfd) == [1]*7
+    assert solver.demag_stats["exact"] == 38  # One shared exact solve per checked step.
+    assert solver.demag_stats["checks"] == 7
+    assert solver.demag_stats["predicted"] == 42
+    assert solver.demag_stats["reused"] == 11
+    control.steps(12)
+    assert control.demag_stats["exact"] == 73
+    capfd.readouterr()
+    np.testing.assert_allclose(magnet.magnetization.eval(), reference.magnetization.eval(), atol=3e-6, rtol=0)
+
+
+def test_tsit5_prediction_exact_retry(monkeypatch, capfd):
     monkeypatch.setenv("MUMAXPLUS_PROFILE_STEPS", "1")
     monkeypatch.delenv("MUMAXPLUS_DEMAG_SUBSPACE", raising=False)
     _, magnet, solver = make_solver(demag=True)
     _, reference, control = make_solver(demag=True)
-    solver.configure_demag_extrapolation(True)
+    solver.configure_demag_extrapolation(True, atol=0, rtol=0)
     control.configure_demag_extrapolation(False)
     solver.steps(12)
-    assert reused(capfd) == [0]*12
-    assert solver.demag_stats["predicted"] > 0
-    assert solver.demag_stats["checks"] > 0
+    assert solver.demag_stats["retries"] > 0
+    capfd.readouterr()
     control.steps(12)
-    np.testing.assert_allclose(magnet.magnetization.eval(), reference.magnetization.eval(), atol=3e-6, rtol=0)
+    capfd.readouterr()
+    np.testing.assert_allclose(magnet.magnetization.eval(), reference.magnetization.eval(), atol=5e-7, rtol=0)
+    before = solver.demag_stats.copy()
+    solver.invalidate_demag_history()
+    solver.steps(1)
+    assert reused(capfd) == [0]
+    assert solver.demag_stats["exact"] - before["exact"] == 7
+    assert solver.demag_stats["checks"] == before["checks"]
+
+
+@pytest.mark.parametrize("source", [False, True])
+def test_tsit5_prediction_fsal_fallback(monkeypatch, capfd, source):
+    monkeypatch.setenv("MUMAXPLUS_PROFILE_STEPS", "1")
+    monkeypatch.setenv("MUMAXPLUS_DEMAG_SUBSPACE", "1" if source else "0")
+    _, magnet, solver = make_solver(demag=True)
+    solver.configure_demag_extrapolation(True, checked=source)
+    solver.steps(8)
+    assert reused(capfd) == [0]*8
+    assert np.isfinite(magnet.magnetization.eval()).all()

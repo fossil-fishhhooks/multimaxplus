@@ -62,9 +62,8 @@ void RungeKuttaStepper::step() {
       solver_->equations().size() == 1 &&
       (method_ == RKmethod::FEHLBERG || method_ == RKmethod::TSIT5) &&
       canExtrapolateDemag(solver_->equations().front());
-  // Predicted endpoint derivatives can change after a check/history update.
-  // Keep FSAL on the deterministic exact path until that integration is added.
-  const bool fsal = method_ == RKmethod::TSIT5 && !eligible &&
+  // Polynomial FSAL is allowed only with an exact, checked endpoint derivative.
+  const bool fsal = method_ == RKmethod::TSIT5 &&
       solver_->allowsDemagExtrapolation() &&
       std::all_of(solver_->equations().begin(), solver_->equations().end(),
                   [](const DynamicEquation& eq) { return deterministicRkMagnet(eq); });
@@ -82,13 +81,15 @@ void RungeKuttaStepper::step() {
   if (!vote[0]) resetDemagHistory();
   else {
     if (!vote[1]) {
+      vote[3] = 0;  // A new predictor needs an initial boundary evaluation.
       resetDemagHistory();
       historyRevision_ = solver_->demagRevision();
       historyLocal_ = localRk;
       const auto* rhs = static_cast<const FM_FieldQuantity*>(solver_->equations().front().rhs.get());
       demagPredictor_ = std::make_unique<DemagExtrapolator>(rhs->source(), localRk != 0);
     }
-    demagPredictor_->beginStep(solver_->time());
+    if (!demagPredictor_->supportsFsal()) vote[2] = vote[3] = 0;
+    demagPredictor_->beginStep(solver_->time(), vote[3] != 0);
   }
 
   // construct a Runge Kutta stage executor for every equation
@@ -120,6 +121,8 @@ void RungeKuttaStepper::step() {
       for (auto& eq : equations)
         eq.setStageX(stage);
       checkpoint(); // Stage construction is measured separately below.
+      if (demagPredictor_)
+        demagPredictor_->setEndpointStage(vote[2] && stage == nStages() - 1);
       for (auto& eq : equations)
         eq.setStageK(stage);
       timings.rhs += checkpoint(); // Inclusive of all field/torque timings.
