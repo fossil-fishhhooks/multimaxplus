@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.abspath("../mumaxplus"))
 
 project = "multimaxplus"
 # "Diego De Gusem, Oleh Kozynets, Ian Lateur, Lars Moreels, Jeroen Mulkers"
-author = "the DyNaMat group, Ghent University, Belgium."
+author = "the DyNaMat group (Ghent University, Belgium) and fossil-fishhhooks."
 release = "1.2.2"
 
 date = datetime.datetime.now()
