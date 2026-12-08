@@ -109,8 +109,7 @@ __global__ void k_llgtorque_fused(CuField torque,
                                            alpha.valueAt(idx), gamma.valueAt(idx)));
 }
 
-namespace {
-const Ferromagnet* deterministicMagnet(const DynamicEquation& eq) {
+const Ferromagnet* deterministicRkMagnet(const DynamicEquation& eq) {
   const auto* rhs = dynamic_cast<const FM_FieldQuantity*>(eq.rhs.get());
   if (!rhs || !(rhs->evaluates(evalTorque) || rhs->evaluates(evalLlgTorque) ||
                 rhs->evaluates(evalRelaxTorque))) return nullptr;
@@ -122,26 +121,25 @@ const Ferromagnet* deterministicMagnet(const DynamicEquation& eq) {
        thermalNoiseAssuredZero(magnet));
   return zeroNoise ? magnet : nullptr;
 }
-}  // namespace
 
 const Ferromagnet* localRkMagnet(const DynamicEquation& eq) {
   const char* flag = std::getenv("MUMAXPLUS_LOCAL_RK");
   if (flag && std::strcmp(flag, "0") == 0) return nullptr;
-  const auto* magnet = deterministicMagnet(eq);
+  const auto* magnet = deterministicRkMagnet(eq);
   if (!magnet) return nullptr;
   const auto& session = magnet->world()->session();
   if (!session.multiGpuEnabled() || session.size() != 2) return nullptr;
   // Enable the world as a unit: no mixtures with thermal or elastic equations.
   // RK already updates ALL stage variables before evaluating ANY RHS.
   for (const auto& other : magnet->world()->timesolver().equations()) {
-    const auto* source = deterministicMagnet(other);
+    const auto* source = deterministicRkMagnet(other);
     if (!source || source->world() != magnet->world()) return nullptr;
   }
   return magnet;
 }
 
 bool canExtrapolateDemag(const DynamicEquation& eq) {
-  const auto* magnet = deterministicMagnet(eq);
+  const auto* magnet = deterministicRkMagnet(eq);
   if (!magnet || magnet->msat.isDynamic() || demagFieldAssuredZero(magnet) ||
       !magnetoelasticAssuredZero(magnet) || !strayFieldsAssuredZero(magnet)) return false;
   const auto* rhs = static_cast<const FM_FieldQuantity*>(eq.rhs.get());

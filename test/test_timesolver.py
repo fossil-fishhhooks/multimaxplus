@@ -13,6 +13,7 @@ VALID_METHOD_NAMES = [
     "CashKarp",
     "Fehlberg",
     "DormandPrince",
+    "Tsit5",
 ]
 
 

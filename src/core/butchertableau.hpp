@@ -6,7 +6,7 @@
 
 #include "datatypes.hpp"
 
-enum class RKmethod { HEUN, BOGACKI_SHAMPINE, CASH_KARP, FEHLBERG, DORMAND_PRINCE };
+enum class RKmethod { HEUN, BOGACKI_SHAMPINE, CASH_KARP, FEHLBERG, DORMAND_PRINCE, TSIT5 };
 
 const std::map<RKmethod, std::string> RungeKuttaMethodNames{
     // clang-format off
@@ -15,6 +15,7 @@ const std::map<RKmethod, std::string> RungeKuttaMethodNames{
     {RKmethod::CASH_KARP, "CashKarp"},
     {RKmethod::FEHLBERG, "Fehlberg"},
     {RKmethod::DORMAND_PRINCE, "DormandPrince"},
+    {RKmethod::TSIT5, "Tsit5"},
     // clang-format on
 };
 
@@ -30,6 +31,7 @@ class ButcherTableau {
   static const ButcherTableau CashKarp;
   static const ButcherTableau Fehlberg;
   static const ButcherTableau DormandPrince;
+  static const ButcherTableau Tsit5;
 
  public:
   ButcherTableau(std::vector<real> nodes,

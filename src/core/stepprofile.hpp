@@ -19,7 +19,7 @@ struct StepTimings {
   double demagCheck = 0, demagCheckRatio = 0;
   double demagHistory = 0, demagPredict = 0;
   bool localRk = false;
-  int attempts = 0;
+  int attempts = 0, fsalReused = 0;
 };
 
 inline thread_local StepTimings* activeStepTimings = nullptr;

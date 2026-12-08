@@ -9,6 +9,7 @@ class DynamicEquation;
 class DemagExtrapolator;
 
 // Deterministic ordinary-FM equations; stage magnetization remains replicated.
+const Ferromagnet* deterministicRkMagnet(const DynamicEquation&);
 const Ferromagnet* localRkMagnet(const DynamicEquation&);
 Field evalLocalTorque(const DynamicEquation&);
 bool canExtrapolateDemag(const DynamicEquation&);

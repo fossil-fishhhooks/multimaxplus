@@ -121,7 +121,7 @@ class TimeSolver:
 
     @property
     def demag_stats(self):
-        """Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused check fields during steps."""
+        """Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused endpoint evaluations during steps."""
         return self._impl.demag_stats
 
     def invalidate_demag_history(self):
@@ -129,7 +129,7 @@ class TimeSolver:
         self._impl.invalidate_demag_history()
 
     def set_method(self, method_name):
-        """Set the Runga Kutta method used by the time solver.
+        """Set the Runge Kutta method used by the time solver.
 
         Implemented methods are:
 
@@ -138,8 +138,12 @@ class TimeSolver:
         * 'CashKarp'
         * 'Fehlberg'
         * 'DormandPrince'
+        * 'Tsit5'
 
-        The default and recommended Runge Kutta method is 'Fehlberg'.
+        The default Runge Kutta method is 'Fehlberg'. Tsit5 reuses the last
+        derivative for deterministic exact-field stepping and checked polynomial
+        prediction. After-step callbacks disable reuse. Unchecked polynomial
+        and source-space prediction evaluate every stage.
         """
         self._impl.set_method(method_name)
 

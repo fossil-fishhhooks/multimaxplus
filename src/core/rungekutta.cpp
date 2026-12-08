@@ -1,5 +1,6 @@
 #include "rungekutta.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -58,32 +59,45 @@ void RungeKuttaStepper::step() {
 
   const bool eligible = solver_->demagSettings().enabled &&
       solver_->allowsDemagExtrapolation() && !solver_->hasAdaptiveTimeStep() &&
-      solver_->equations().size() == 1 && method_ == RKmethod::FEHLBERG &&
+      solver_->equations().size() == 1 &&
+      (method_ == RKmethod::FEHLBERG || method_ == RKmethod::TSIT5) &&
       canExtrapolateDemag(solver_->equations().front());
-  // An edit or layout change on any rank re-primes the predictor on every rank.
+  // Polynomial FSAL is allowed only with an exact, checked endpoint derivative.
+  const bool fsal = method_ == RKmethod::TSIT5 &&
+      solver_->allowsDemagExtrapolation() &&
+      std::all_of(solver_->equations().begin(), solver_->equations().end(),
+                  [](const DynamicEquation& eq) { return deterministicRkMagnet(eq); });
+  // Every rank must either reuse stage 0 or evaluate it together.
   int vote[] = {eligible, demagPredictor_ && historyRevision_ == solver_->demagRevision() &&
-                          localRk == historyLocal_};
+                          localRk == historyLocal_,
+                fsal, fsal && fsalK_.size() == solver_->equations().size() &&
+                    fsalRevision_ == solver_->demagRevision() &&
+                    fsalTime_ == solver_->time() && fsalLocal_ == localRk};
   if (session.multiGpuEnabled()) {
-    int result = MPI_Allreduce(MPI_IN_PLACE, vote, 2, MPI_INT, MPI_MIN,
+    int result = MPI_Allreduce(MPI_IN_PLACE, vote, 4, MPI_INT, MPI_MIN,
                                session.communicator());
     if (result != MPI_SUCCESS) session.abort(result);
   }
   if (!vote[0]) resetDemagHistory();
   else {
     if (!vote[1]) {
+      vote[3] = 0;  // A new predictor needs an initial boundary evaluation.
       resetDemagHistory();
       historyRevision_ = solver_->demagRevision();
       historyLocal_ = localRk;
       const auto* rhs = static_cast<const FM_FieldQuantity*>(solver_->equations().front().rhs.get());
       demagPredictor_ = std::make_unique<DemagExtrapolator>(rhs->source(), localRk != 0);
     }
-    demagPredictor_->beginStep(solver_->time());
+    if (!demagPredictor_->supportsFsal()) vote[2] = vote[3] = 0;
+    demagPredictor_->beginStep(solver_->time(), vote[3] != 0);
   }
 
   // construct a Runge Kutta stage executor for every equation
   std::vector<RungeKuttaStepper::RungeKuttaStageExecutor> equations;
-  for (auto eq : solver_->equations())
-    equations.emplace_back(eq, *this, localRk != 0);
+  for (size_t i = 0; i < solver_->equations().size(); ++i)
+    equations.emplace_back(solver_->equations()[i], *this, localRk != 0, vote[2],
+                            vote[3] ? std::move(fsalK_[i]) : Field());
+  fsalK_.clear();
 
   timings.setup += checkpoint();
   if (session.multiGpuEnabled() && solver_->hasAdaptiveTimeStep()) {
@@ -107,6 +121,8 @@ void RungeKuttaStepper::step() {
       for (auto& eq : equations)
         eq.setStageX(stage);
       checkpoint(); // Stage construction is measured separately below.
+      if (demagPredictor_)
+        demagPredictor_->setEndpointStage(vote[2] && stage == nStages() - 1);
       for (auto& eq : equations)
         eq.setStageK(stage);
       timings.rhs += checkpoint(); // Inclusive of all field/torque timings.
@@ -163,11 +179,18 @@ void RungeKuttaStepper::step() {
       solver_->setTime(t0);
     }
   }
+  if (vote[2]) {
+    for (auto& eq : equations) fsalK_.push_back(eq.takeLastStage());
+    fsalRevision_ = solver_->demagRevision();
+    fsalTime_ = solver_->time();
+    fsalLocal_ = localRk;
+  }
   if (timingScope.enabled()) {
     const auto& session = solver_->equations().front().x->system()->world()->session();
     std::ostringstream line;
     line << "step-profile rank=" << session.rank()
          << " local-rk=" << timings.localRk
+         << " fsal-reused=" << timings.fsalReused
          << " t=" << solver_->time() << " attempts=" << timings.attempts
          << " setup=" << timings.setup
          << " stage-build=" << timings.stageBuild
@@ -199,13 +222,15 @@ void RungeKuttaStepper::step() {
 
 RungeKuttaStepper::RungeKuttaStageExecutor::RungeKuttaStageExecutor(
     DynamicEquation eq,
-    const RungeKuttaStepper& stepper, bool localRk)
-    : x0(eq.x->eval()),
+    const RungeKuttaStepper& stepper, bool localRk, bool reuseFirstStage,
+    Field firstStage)
+    : reuseFirstStage_(reuseFirstStage), x0(eq.x->eval()),
       butcher(stepper.butcher_),
       stepper(stepper),
       x(*eq.x),
       k(stepper.nStages()),
       eq_(eq) {
+  k[0] = std::move(firstStage);
   localMagnet_ = localRk ? static_cast<const FM_FieldQuantity*>(eq.rhs.get())->source()
                          : nullptr;
   if (localMagnet_) {
@@ -220,6 +245,10 @@ RungeKuttaStepper::RungeKuttaStageExecutor::RungeKuttaStageExecutor(
 }
 
 void RungeKuttaStepper::RungeKuttaStageExecutor::setStageK(int stage) {
+  if (stage == 0 && reuseFirstStage_ && !k[0].empty()) {
+    if (activeStepTimings) ++stepTimings().fsalReused;
+    return;
+  }
   if (stepper.demagPredictor_)
     k[stage] = evalRkTorque(eq_, localMagnet_ != nullptr, stepper.demagPredictor_.get());
   else k[stage] = localMagnet_ ? evalLocalTorque(eq_) : eq_.rhs->eval();
@@ -246,6 +275,8 @@ void RungeKuttaStepper::RungeKuttaStageExecutor::setStageX(int stage) {
 }
 
 void RungeKuttaStepper::RungeKuttaStageExecutor::setFinalX() {
+  // Tsit5's last stage is already the normalized accepted solution.
+  if (stepper.method_ == RKmethod::TSIT5) return;
   StepCheckpoint checkpoint;
   auto& timings = stepTimings();
   real dt = stepper.solver_->timestep();
@@ -265,7 +296,8 @@ void RungeKuttaStepper::RungeKuttaStageExecutor::gatherStage() const {
 
 void RungeKuttaStepper::RungeKuttaStageExecutor::resetX() {
   // Predictor rollback restores the already-normalized saved bits exactly.
-  if (stepper.demagPredictor_) x.Variable::set(x0);
+  if (stepper.demagPredictor_ || stepper.method_ == RKmethod::TSIT5)
+    x.Variable::set(x0);
   else x = x0;
 }
 
