@@ -487,7 +487,7 @@ and only the remaining field is extrapolated.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="mumaxplus.TimeSolver.demag_stats">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">demag_stats</span></span><a class="headerlink" href="#mumaxplus.TimeSolver.demag_stats" title="Link to this definition">#</a></dt>
-<dd><p>Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused check fields during steps.</p>
+<dd><p>Cumulative per-rank self-demag solves, predictions, endpoint checks, retries and reused endpoint evaluations during steps.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -499,7 +499,7 @@ and only the remaining field is extrapolated.</p>
 <dl class="py method">
 <dt class="sig sig-object py" id="mumaxplus.TimeSolver.set_method">
 <span class="sig-name descname"><span class="pre">set_method</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">method_name</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#mumaxplus.TimeSolver.set_method" title="Link to this definition">#</a></dt>
-<dd><p>Set the Runga Kutta method used by the time solver.</p>
+<dd><p>Set the Runge Kutta method used by the time solver.</p>
 <p>Implemented methods are:</p>
 <ul class="simple">
 <li><p>‘Heun’</p></li>
@@ -507,8 +507,12 @@ and only the remaining field is extrapolated.</p>
 <li><p>‘CashKarp’</p></li>
 <li><p>‘Fehlberg’</p></li>
 <li><p>‘DormandPrince’</p></li>
+<li><p>‘Tsit5’</p></li>
 </ul>
-<p>The default and recommended Runge Kutta method is ‘Fehlberg’.</p>
+<p>The default Runge Kutta method is ‘Fehlberg’. Tsit5 reuses the last
+derivative for deterministic exact-field stepping and checked polynomial
+prediction. After-step callbacks disable reuse. Unchecked polynomial
+and source-space prediction evaluate every stage.</p>
 </dd></dl>
 
 <dl class="py method">
@@ -797,7 +801,7 @@ can be calculated (e.g. when the total torque is zero).</p>
   <div class="footer-item">
     
 <p class="component-author">
-By the DyNaMat group, Ghent University, Belgium.
+By the DyNaMat group (Ghent University, Belgium) and fossil-fishhhooks.
 </p>
 
   </div>
